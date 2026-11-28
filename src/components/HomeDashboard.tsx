@@ -88,6 +88,7 @@ export function HomeDashboard() {
   const [autoHook, setAutoHook] = useState(true);
   const [targetClipCount, setTargetClipCount] = useState<number>(12);
 
+  const [processingError, setProcessingError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
@@ -154,8 +155,6 @@ export function HomeDashboard() {
       return true;
     });
   }, [projects, filterTab, searchQuery]);
-
-  const [processingError, setProcessingError] = useState("");
 
   const handleFileChange = (files: FileList | null) => {
     const file = files?.[0];

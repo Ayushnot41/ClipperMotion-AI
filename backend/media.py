@@ -209,6 +209,11 @@ def captions(path, clip, w, h):
     def line(a,b,text,x,y):
         if b>a:
             lines.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Main,,0,0,0,,{{\\pos({int(x)},{int(y)})}}{text}")
+    caption_y=float(cfg["positionYPercent"])
+    boxes=clip["layout"].get("protectedRegions",[])
+    if boxes:
+        # With a fit layout, reserve letterbox space for captions when available.
+        caption_y=95 if all(float(box.get("yPercent",0))+float(box.get("heightPercent",0))<89 for box in boxes) else 10
     if cfg["presetId"]!="none":
         words=clip["transcript"]
         size=max(1,min(4,int(cfg["wordsPerLine"])))
@@ -222,7 +227,7 @@ def captions(path, clip, w, h):
                         txt=txt.upper()
                     color=cfg["highlightColor"] if i==j else cfg["primaryColor"]
                     chunks.append("{\\1c"+ass_color(color,"FFFFFF")+"&}"+txt)
-                line(word["startSec"],word["endSec"]," ".join(chunks),w/2,h*cfg["positionYPercent"]/100)
+                line(word["startSec"],word["endSec"]," ".join(chunks),w/2,h*caption_y/100)
     for overlay in clip["overlays"]:
         line(overlay["startSec"],overlay["endSec"],ass_text(overlay["text"]),
              w*overlay["xPercent"]/100,h*overlay["yPercent"]/100)
@@ -265,7 +270,16 @@ def face_position(path, clip):
 def render(source, clip, target, quality, ratio, preview=False):
     w,h=dimensions(quality,ratio)
     layout=clip["layout"]
-    if layout["mode"]=="fit":
+    protected=layout.get("protectedRegions", [])
+    if layout["mode"] in {"dual_screen","reaction_split"} and not protected:
+        split=max(15,min(80,float(layout.get("splitRatioPercent",40))))
+        panel=max(2,round(h*split/200)*2)
+        center=face_position(source,clip) if layout.get("faceTracking") else "0.5"
+        vf=(f"split=2[upper][lower];[upper]scale={w}:{panel}:force_original_aspect_ratio=increase:force_divisible_by=2,"
+            f"crop={w}:{panel}:'max(0,min(iw-ow,iw*({center})-ow/2))':(ih-oh)/2[top];"
+            f"[lower]scale={w}:{h-panel}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            f"pad={w}:{h-panel}:(ow-iw)/2:(oh-ih)/2[game];[top][game]vstack")
+    elif protected or layout["mode"]=="fit":
         vf=f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
     else:
         center=face_position(source,clip) if layout.get("faceTracking") else "0.5"

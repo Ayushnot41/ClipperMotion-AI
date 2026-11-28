@@ -98,7 +98,8 @@ def analyze(key):
             tracks=media.signals(path,start,end,meta["audio"])
             ranges=media.ranked_ranges(start,end,request["targetClipCount"],request["clipLength"],
                                        words,tracks,project["prompt"])
-            analysis={"words":words,"candidates":ranges}
+            analysis={"words":words,"candidates":ranges,"sound":tracks[0].round(4).tolist(),
+                      "motion":tracks[1].round(4).tolist()}
             put("analysis",key,analysis)
         candidates=analysis["candidates"]
         if not candidates:
@@ -111,12 +112,14 @@ def analyze(key):
             update(key,"rendering",45+int(53*(i-1)/len(candidates)),f"Rendering clip {i} of {len(candidates)}")
             clip=make_clip(key,i,project,request,candidate,analysis["words"])
             try:
-                media.render(path,clip,folder/(clip["id"]+".mp4"),clip["exportQuality"],project["aspectRatio"])
+                media.render(path,clip,folder/(clip["id"]+".mp4"),clip["exportQuality"],project["aspectRatio"],preview=True)
                 media.command([media.FFMPEG,"-v","error","-i",folder/(clip["id"]+".mp4"),"-frames:v","1",
                                "-vf","scale=320:-2",folder/(clip["id"]+".jpg")],60)
             except Exception as exc:
                 errors.append(f"Clip {i}: {exc}")
                 continue
+            clip["evidence"]={"sourceStartSec":candidate[1],"sourceEndSec":candidate[2],
+                              "sound":float(candidate[3]),"motion":float(candidate[4]),"keywordMatch":float(candidate[5])}
             clip["videoUrl"]=f"{BASE}/api/media/{key}/{clip['id']}.mp4"
             clip["thumbnailUrl"]=f"{BASE}/api/media/{key}/{clip['id']}.jpg"
             modify("project",key,lambda p: p["clips"].append(clip))

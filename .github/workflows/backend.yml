@@ -22,3 +22,38 @@ jobs:
           python -m pip install fastapi uvicorn python-multipart numpy httpx
       - name: Decode real 1080p and 2K downloads after editing a clip
         run: python -m unittest backend.test_studio -v
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLIPPER_TRANSCRIBE: '0'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+          python -m pip install fastapi uvicorn python-multipart numpy httpx playwright
+          python -m playwright install --with-deps chromium
+          pnpm install --frozen-lockfile
+      - name: Exercise sign-in, upload, progress, preview, editing and download
+        run: |
+          python -m uvicorn backend.app:app --port 8000 > /tmp/clipper-api.log 2>&1 &
+          pnpm dev > /tmp/clipper-web.log 2>&1 &
+          trap 'cat /tmp/clipper-api.log /tmp/clipper-web.log' ERR
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://localhost:8000/health
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://localhost:3000/login > /dev/null
+          python backend/browser_check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-downloaded-mp4
+          path: verification/clippermotion-studio-1080p.mp4

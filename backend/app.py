@@ -316,3 +316,56 @@ def delete_post(key:str):
     require("post",key)
     remove("post",key)
     return {"ok":True}
+
+
+@app.post("/api/projects/{key}/rank")
+def rank(key:str,body:dict):
+    """Retune a saved analysis without retranscribing, reading media, or mutating clips."""
+    import numpy as np
+    p=require("project",key)
+    analysis=require("analysis",key)
+    if "sound" not in analysis:
+        raise HTTPException(409,"No saved signal tracks exist for this analysis.")
+    preset=body.get("preset","balanced")
+    weights={"balanced":(1,1),"speech":(1.4,.5),"gameplay":(.65,1.4),"reaction":(1.3,1.1)}
+    if preset not in weights:
+        raise HTTPException(422,"Unknown ranking preset.")
+    a,b=weights[preset]
+    tracks=(np.clip(np.array(analysis["sound"])*a,0,1),np.clip(np.array(analysis["motion"])*b,0,1))
+    request=require("request",key)
+    spans=media.ranked_ranges(p["timeframeStartSec"],p["timeframeEndSec"],request["targetClipCount"],
+                              request["clipLength"],analysis["words"],tracks,str(body.get("prompt",p["prompt"])))
+    return {"preset":preset,"candidates":[dict(score=r[0],startSec=r[1],endSec=r[2],
+             evidence={"sound":r[3],"motion":r[4],"keywordMatch":r[5]}) for r in spans]}
+
+
+@app.post("/api/clips/{key}/variants")
+def variant(key:str,body:dict):
+    import copy
+    p,c=find_clip(key)
+    duplicate=edit_clip(copy.deepcopy(c),body,p["durationSec"])
+    duplicate["id"]=uid()
+    duplicate["parentClipId"]=key
+    duplicate["createdAt"]=jobs.now()
+    duplicate["title"]=body.get("title",c["title"]+" (alternate edit)")
+    def append(project):
+        duplicate["index"]=max((item["index"] for item in project["clips"]),default=0)+1
+        project["clips"].append(duplicate)
+    modify("project",p["id"],append)
+    return {"clip":duplicate}
+
+
+@app.get("/api/projects/{key}/moments")
+def moments(key:str,q:str):
+    p=require("project",key)
+    query=q.casefold().split()
+    if not query:
+        raise HTTPException(422,"Enter a word or phrase.")
+    words=require("analysis",key)["words"]
+    matches=[]
+    for index in range(len(words)-len(query)+1):
+        segment=words[index:index+len(query)]
+        if [w["text"].casefold().strip(".,!?:;") for w in segment]==query:
+            matches.append({"startSec":segment[0]["startSec"],"endSec":segment[-1]["endSec"],
+                            "clipIds":[c["id"] for c in p["clips"] if c["sourceStartSec"]<=segment[0]["startSec"]<c["sourceEndSec"]]})
+    return {"matches":matches}
