@@ -1,0 +1,57 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/node_modules_old_*
+node_modules_old_*/
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# backend virtualenvs & python caches (never commit)
+backend/.venv/
+.venv/
+venv/
+__pycache__/
+*.pyc
+exports/
+uploads/
+tmp/
+
+# testing
+/coverage
+playwright-report/
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc & secrets
+.DS_Store
+*.pem
+*.key
+*.log
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (allow template, never commit real secrets)
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts

@@ -1,0 +1,140 @@
+<svg width="1200" height="500" viewBox="0 0 1200 500" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ClipperMotion AI Architecture Block Diagram">
+  <defs>
+    <clipPath id="archClip">
+      <rect width="1200" height="500" rx="20"/>
+    </clipPath>
+    <marker id="arrowViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arrowSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <g clip-path="url(#archClip)">
+    <rect width="1200" height="500" fill="#09090b"/>
+    <text x="600" y="42" text-anchor="middle" fill="#fafafa" font-family="Inter, Segoe UI, sans-serif" font-size="22" font-weight="800" letter-spacing="-0.4">ClipperMotion AI — End-to-End System Architecture</text>
+    <text x="600" y="66" text-anchor="middle" fill="#a1a1aa" font-family="Inter, Segoe UI, sans-serif" font-size="13">Frontend Next.js 16 Studio (:3000) + REST/SSE Contract for Unified AI Backend (:8000)</text>
+
+    <!-- Column 1: Multi-Platform Inputs -->
+    <g transform="translate(36, 98)">
+      <rect width="236" height="364" rx="16" fill="#13111c" stroke="#7c3aed" stroke-opacity="0.45" stroke-width="1.5"/>
+      <rect x="16" y="16" width="204" height="30" rx="8" fill="#7c3aed" fill-opacity="0.20"/>
+      <text x="118" y="35" text-anchor="middle" fill="#ddd6fe" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">1. VIDEO &amp; STREAM SOURCES</text>
+
+      <rect x="16" y="62" width="204" height="54" rx="10" fill="#18181f" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="85" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">YouTube Videos &amp; Live</text>
+      <text x="30" y="104" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">Standard VODs &amp; 4h+ Broadcasts</text>
+
+      <rect x="16" y="128" width="204" height="54" rx="10" fill="#18181f" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="151" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">Twitch &amp; Kick VODs</text>
+      <text x="30" y="170" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">Auto Dual-Cam Facecam Detection</text>
+
+      <rect x="16" y="194" width="204" height="54" rx="10" fill="#18181f" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="217" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">Local File Uploads</text>
+      <text x="30" y="236" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">MP4, MOV, MKV, WebM Direct</text>
+
+      <rect x="16" y="260" width="204" height="54" rx="10" fill="#18181f" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="283" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">Zoom / Drive / Rumble</text>
+      <text x="30" y="302" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">Vimeo, StreamYard, Riverside</text>
+
+      <rect x="16" y="324" width="204" height="24" rx="6" fill="#7c3aed" fill-opacity="0.15"/>
+      <text x="118" y="340" text-anchor="middle" fill="#c4b5fd" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">detectPlatformFromUrl()</text>
+    </g>
+
+    <!-- Connector 1 -> 2 -->
+    <path d="M 272 280 L 316 280" stroke="#a78bfa" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arrowViolet)">
+      <animate attributeName="stroke-dashoffset" values="20;0" dur="1.2s" repeatCount="indefinite"/>
+    </path>
+
+    <!-- Column 2: Next.js 16 Frontend -->
+    <g transform="translate(324, 98)">
+      <rect width="276" height="364" rx="16" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5"/>
+      <rect x="16" y="16" width="244" height="30" rx="8" fill="#38bdf8" fill-opacity="0.18"/>
+      <text x="138" y="35" text-anchor="middle" fill="#bae6fd" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">2. NEXT.JS 16 STUDIO (:3000)</text>
+
+      <rect x="16" y="62" width="244" height="54" rx="10" fill="#121822" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="85" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">OAuth Gate &amp; Dashboard</text>
+      <text x="30" y="104" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11">/login • /dashboard • URL Probe &amp; 10–15 Reels</text>
+
+      <rect x="16" y="128" width="244" height="54" rx="10" fill="#121822" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="151" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">Pro Clip Editor &amp; Timeline</text>
+      <text x="30" y="170" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11">Captions • Dual-Cam • B-Roll • Hook • Audio</text>
+
+      <rect x="16" y="194" width="244" height="54" rx="10" fill="#121822" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="217" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">Captions, Brand &amp; Calendar</text>
+      <text x="30" y="236" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11">/captions • /templates • /calendar • /assets</text>
+
+      <rect x="16" y="260" width="244" height="54" rx="10" fill="#121822" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="283" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">StudioProvider + API Client</text>
+      <text x="30" y="302" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11">Auto-detects :8000 /health + Preview Fallback</text>
+
+      <rect x="16" y="324" width="244" height="24" rx="6" fill="#38bdf8" fill-opacity="0.14"/>
+      <text x="138" y="340" text-anchor="middle" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">REST + SSE (API_CONTRACT.md)</text>
+    </g>
+
+    <!-- Connector 2 -> 3 -->
+    <path d="M 600 280 L 644 280" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arrowSky)">
+      <animate attributeName="stroke-dashoffset" values="20;0" dur="1.2s" repeatCount="indefinite"/>
+    </path>
+
+    <!-- Column 3: Backend Contract (:8000) -->
+    <g transform="translate(652, 98)">
+      <rect width="276" height="364" rx="16" fill="#0b1a14" stroke="#22c55e" stroke-opacity="0.45" stroke-width="1.5"/>
+      <rect x="16" y="16" width="244" height="30" rx="8" fill="#22c55e" fill-opacity="0.18"/>
+      <text x="138" y="35" text-anchor="middle" fill="#86efac" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">3. AI MEDIA ENGINE (:8000)</text>
+
+      <rect x="16" y="62" width="244" height="54" rx="10" fill="#101f19" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="85" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">yt-dlp + Metadata Probe</text>
+      <text x="30" y="104" fill="#9ca3af" font-family="Inter, sans-serif" font-size="11">/api/projects/probe-url &amp; /api/uploads</text>
+
+      <rect x="16" y="128" width="244" height="54" rx="10" fill="#101f19" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="151" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">faster-Whisper Word Timing</text>
+      <text x="30" y="170" fill="#9ca3af" font-family="Inter, sans-serif" font-size="11">Word timestamps &amp; silence-cut points</text>
+
+      <rect x="16" y="194" width="244" height="54" rx="10" fill="#101f19" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="217" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">Virality Scoring &amp; Reframe</text>
+      <text x="30" y="236" fill="#9ca3af" font-family="Inter, sans-serif" font-size="11">10–15 Peak Moments • Facecam Track</text>
+
+      <rect x="16" y="260" width="244" height="54" rx="10" fill="#101f19" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="30" y="283" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">FFmpeg 1080p / 2K Export</text>
+      <text x="30" y="302" fill="#9ca3af" font-family="Inter, sans-serif" font-size="11">Async Job Queue + Burned Captions</text>
+
+      <rect x="16" y="324" width="244" height="24" rx="6" fill="#22c55e" fill-opacity="0.16"/>
+      <text x="138" y="340" text-anchor="middle" fill="#86efac" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">FastAPI + SSE Contract Ready</text>
+    </g>
+
+    <!-- Connector 3 -> 4 -->
+    <path d="M 928 280 L 972 280" stroke="#34d399" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arrowEmerald)">
+      <animate attributeName="stroke-dashoffset" values="20;0" dur="1.2s" repeatCount="indefinite"/>
+    </path>
+
+    <!-- Column 4: Final Outputs -->
+    <g transform="translate(980, 98)">
+      <rect width="184" height="364" rx="16" fill="#1a150c" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.5"/>
+      <rect x="14" y="16" width="156" height="30" rx="8" fill="#f59e0b" fill-opacity="0.18"/>
+      <text x="92" y="35" text-anchor="middle" fill="#fde68a" font-family="Inter, sans-serif" font-size="12" font-weight="700">4. CLEAN OUTPUTS</text>
+
+      <rect x="14" y="66" width="156" height="78" rx="10" fill="#18181f" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="92" y="92" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">10–15 Viral Reels</text>
+      <text x="92" y="112" text-anchor="middle" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">9:16 • 1:1 • 4:5 • 16:9</text>
+      <text x="92" y="130" text-anchor="middle" fill="#86efac" font-family="Inter, sans-serif" font-size="10.5" font-weight="700">Ranked 0–99 Score</text>
+
+      <rect x="14" y="160" width="156" height="78" rx="10" fill="#18181f" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="92" y="186" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">1080p / 2K MP4</text>
+      <text x="92" y="206" text-anchor="middle" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">Sharp Frame Export</text>
+      <text x="92" y="224" text-anchor="middle" fill="#fde68a" font-family="Inter, sans-serif" font-size="10.5" font-weight="700">Zero Watermark</text>
+
+      <rect x="14" y="254" width="156" height="90" rx="10" fill="#18181f" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="92" y="280" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">Auto-Publish</text>
+      <text x="92" y="300" text-anchor="middle" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">YouTube Shorts</text>
+      <text x="92" y="316" text-anchor="middle" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">Instagram Reels</text>
+      <text x="92" y="332" text-anchor="middle" fill="#a1a1aa" font-family="Inter, sans-serif" font-size="11">TikTok Scheduler</text>
+    </g>
+
+    <rect x="0.75" y="0.75" width="1198.5" height="498.5" rx="19.25" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>
+  </g>
+</svg>
