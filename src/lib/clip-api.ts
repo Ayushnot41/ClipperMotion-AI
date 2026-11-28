@@ -62,7 +62,8 @@ export interface ExportJobStatus {
 async function tryBackend<T>(
   path: string,
   init?: RequestInit,
-  timeoutMs = 3000
+  timeoutMs = 3000,
+  required = false
 ): Promise<T | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -77,13 +78,43 @@ async function tryBackend<T>(
         ...(init?.headers ?? {}),
       },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}));
+      throw new Error(typeof detail.detail === "string" ? detail.detail : `Backend returned HTTP ${res.status}`);
+    }
     return (await res.json()) as T;
-  } catch {
+  } catch (error) {
+    if (required) throw error;
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function loginWithOAuth(provider: "google" | "twitch" | "kick"): Promise<{user: UserProfile; token: string}> {
+  const api = new URL(API_BASE);
+  const url = new URL(`/api/auth/${provider}/start`, api);
+  url.searchParams.set("origin", window.location.origin);
+  const popup = window.open(url, "clippermotion-signin", "width=540,height=680,popup=yes");
+  return new Promise((resolve, reject) => {
+    if (!popup) return reject(new Error("Allow the sign-in popup to continue."));
+    const cleanup = () => {
+      window.removeEventListener("message", receive);
+      window.clearInterval(watch);
+    };
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== api.origin || event.source !== popup || event.data?.type !== "clippermotion-auth") return;
+      cleanup();
+      if (!event.data.user || !event.data.token) return reject(new Error("Provider sign-in failed."));
+      setStoredToken(event.data.token);
+      resolve({user: event.data.user, token: event.data.token});
+    };
+    const until = Date.now() + 300000;
+    const watch = window.setInterval(() => {
+      if (popup.closed || Date.now() > until) { cleanup(); reject(new Error("Sign-in closed or expired.")); }
+    }, 500);
+    window.addEventListener("message", receive);
+  });
 }
 
 export async function loginWithGoogleToken(payload: {
@@ -151,7 +182,7 @@ export async function loginWithProvider(
   };
 }
 
-export async function probeSourceUrl(url: string): Promise<ProbeResult> {
+export async function probeSourceUrl(url: string, required = false): Promise<ProbeResult> {
   const detected = detectPlatformFromUrl(url);
   const remote = await tryBackend<ProbeResult>(
     "/api/projects/probe-url",
@@ -159,7 +190,7 @@ export async function probeSourceUrl(url: string): Promise<ProbeResult> {
       method: "POST",
       body: JSON.stringify({ url: detected.normalizedUrl || url }),
     },
-    8000
+    65000, required
   );
 
   if (remote) {
@@ -423,7 +454,7 @@ function durationRangeForPreset(preset: CreateProjectPayload["clipLength"]): [nu
 }
 
 export async function createClippingProject(
-  payload: CreateProjectPayload & { uploadId?: string }
+  payload: CreateProjectPayload & { uploadId?: string }, required = false
 ): Promise<{ project: Project; isRemote: boolean }> {
   const targetClipCount = Math.min(15, Math.max(10, payload.targetClipCount ?? 12));
   const remote = await tryBackend<{ project: Project }>(
@@ -432,7 +463,7 @@ export async function createClippingProject(
       method: "POST",
       body: JSON.stringify({ ...payload, targetClipCount }),
     },
-    10000
+    10000, required
   );
 
   if (remote?.project) {
@@ -583,54 +614,21 @@ export async function exportClipFree(
   clip: Clip,
   quality: ExportQuality
 ): Promise<ExportJobStatus> {
-  const remote = await tryBackend<ExportJobStatus>(
-    `/api/clips/${clip.id}/export`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        quality,
-        aspectRatio: clip.layout.aspectRatio,
-        format: "mp4",
-        watermark: false,
-        captionStyle: clip.captionStyle,
-        layout: clip.layout,
-        transcript: clip.transcript,
-      }),
-    },
-    120000
-  );
-  if (remote) {
-    let current = remote;
-    for (
-      let attempt = 0;
-      attempt < 45 &&
-      (current.status === "queued" || current.status === "rendering");
-      attempt++
-    ) {
-      await new Promise((r) => setTimeout(r, 1200));
-      const polled = await tryBackend<ExportJobStatus>(
-        `/api/exports/${current.jobId}`,
-        { method: "GET" },
-        5000
-      );
-      if (!polled) break;
-      current = polled;
-    }
-    return {
-      ...current,
-      watermark: false,
-      downloadUrl: resolveDownloadUrl(current.downloadUrl),
-    };
+  if (!clip.videoUrl) {
+    return {jobId: "", status: "failed", progress: 0, quality, watermark: false};
   }
-
-  return {
-    jobId: `exp-${Date.now()}`,
-    status: "ready",
-    progress: 100,
-    downloadUrl: clip.videoUrl,
-    quality,
-    watermark: false,
-  };
+  const settings = {quality, aspectRatio: clip.layout.aspectRatio, format: "mp4", watermark: false, edits: clip};
+  let job = await tryBackend<ExportJobStatus>(`/api/clips/${clip.id}/export`,
+    {method: "POST", body: JSON.stringify(settings)}, 15000, true);
+  const deadline = Date.now() + 45 * 60 * 1000;
+  while (job && (job.status === "queued" || job.status === "rendering") && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    job = await tryBackend<ExportJobStatus>(`/api/exports/${job.jobId}`, undefined, 15000, true);
+  }
+  if (!job || job.status !== "ready" || !job.downloadUrl) {
+    throw new Error("The render did not finish. Check the export job and retry.");
+  }
+  return {...job, downloadUrl: resolveDownloadUrl(job.downloadUrl)};
 }
 
 export async function fetchRemoteWorkspaceState(): Promise<{

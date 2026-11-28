@@ -1,0 +1,24 @@
+name: Media backend integration
+on:
+  push:
+    branches: [main, feature/clipping-backend]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install media and API runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          python -m pip install fastapi uvicorn python-multipart numpy httpx
+      - name: Decode real 1080p and 2K downloads after editing a clip
+        run: python -m unittest backend.test_studio -v

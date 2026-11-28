@@ -113,16 +113,16 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const remote = await fetchRemoteWorkspaceState();
           if (cancelled) return;
-          if (remote.projects && remote.projects.length > 0) {
+          if (remote.projects) {
             setProjects(remote.projects);
           }
-          if (remote.templates && remote.templates.length > 0) {
+          if (remote.templates) {
             setTemplates(remote.templates);
           }
           if (remote.scheduledPosts) {
             setScheduledPosts(remote.scheduledPosts);
           }
-          if (remote.assets && remote.assets.length > 0) {
+          if (remote.assets) {
             setAssets(remote.assets);
           }
         }

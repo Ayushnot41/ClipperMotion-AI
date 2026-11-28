@@ -37,6 +37,7 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
   const [sortBy, setSortBy] = useState<"virality" | "timeline" | "duration">(
     "virality"
   );
+  const [downloadError, setDownloadError] = useState("");
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [exportedIds, setExportedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -67,16 +68,19 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
 
   const handleDownload = async (clip: Clip) => {
     setExportingId(clip.id);
-    const job = await exportClipFree(clip, clip.exportQuality);
-    setExportingId(null);
-    setExportedIds((prev) => ({ ...prev, [clip.id]: true }));
-    if (job.downloadUrl) {
+    setDownloadError("");
+    try {
+      const job = await exportClipFree(clip, clip.exportQuality);
+      if (!job.downloadUrl || job.status !== "ready") throw new Error("This clip has no rendered download.");
       const a = document.createElement("a");
       a.href = job.downloadUrl;
-      a.download = `${clip.title
-        .slice(0, 32)
-        .replace(/[^a-z0-9]/gi, "_")}_${clip.exportQuality}_nowatermark.mp4`;
+      a.download = clip.id + ".mp4";
       a.click();
+      setExportedIds((prev) => ({ ...prev, [clip.id]: true }));
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "Export failed.");
+    } finally {
+      setExportingId(null);
     }
   };
 
@@ -106,6 +110,7 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-5 py-7 md:px-8">
+      {downloadError && <p role="alert" className="text-sm text-rose-300">{downloadError}</p>}
       <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-5 lg:flex-row lg:items-center">
         <div className="space-y-1.5">
           <Link

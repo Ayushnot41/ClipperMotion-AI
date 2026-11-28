@@ -56,7 +56,7 @@ export function ProClipStudio({ clipId }: { clipId: string }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [exportStatus, setExportStatus] = useState<
-    "idle" | "rendering" | "ready"
+    "idle" | "rendering" | "ready" | "failed"
   >("idle");
   const [exportUrl, setExportUrl] = useState<string | undefined>(undefined);
   const [brollPrompt, setBrollPrompt] = useState("");
@@ -81,9 +81,14 @@ export function ProClipStudio({ clipId }: { clipId: string }) {
   const handleExport = async (quality: ExportQuality) => {
     patchClip({ exportQuality: quality });
     setExportStatus("rendering");
-    const job = await exportClipFree(clip, quality);
-    setExportUrl(job.downloadUrl);
-    setExportStatus("ready");
+    setExportUrl(undefined);
+    try {
+      const job = await exportClipFree(clip, quality);
+      setExportUrl(job.downloadUrl);
+      setExportStatus(job.status === "ready" && job.downloadUrl ? "ready" : "failed");
+    } catch {
+      setExportStatus("failed");
+    }
   };
 
   const tabs: Array<{
@@ -807,6 +812,7 @@ export function ProClipStudio({ clipId }: { clipId: string }) {
               </div>
             )}
 
+            {exportStatus === "failed" && <p role="alert" className="mt-4 text-sm text-rose-300">Export failed. Check the backend and try again.</p>}
             {exportStatus === "ready" && (
               <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/15 p-3 text-xs text-emerald-200">
                 Ready! Exported in {clip.exportQuality.toUpperCase()} with 0
