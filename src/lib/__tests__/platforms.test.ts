@@ -71,37 +71,44 @@ describe("free & zero-watermark invariants", () => {
   });
 
   it("generates 10 to 15 unique viral reels (12 default) from YouTube or livestream links", async () => {
-    const basePayload = {
-      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      platform: "youtube" as const,
-      aiModel: "clip_anything" as const,
-      prompt: "",
-      clipLength: "30_60" as const,
-      aspectRatio: "9:16" as const,
-      layoutMode: "dual_screen" as const,
-      exportQuality: "2k" as const,
-      language: "English",
-      captionPresetId: "mozi" as const,
-      timeframeStartSec: 0,
-      timeframeEndSec: 3600,
-      removeSilence: true,
-      autoCensorProfanity: false,
-      autoBRoll: true,
-      autoHook: true,
-    };
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Offline unit test isolation"));
+    try {
+      const basePayload = {
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        platform: "youtube" as const,
+        aiModel: "clip_anything" as const,
+        prompt: "",
+        clipLength: "30_60" as const,
+        aspectRatio: "9:16" as const,
+        layoutMode: "dual_screen" as const,
+        exportQuality: "2k" as const,
+        language: "English",
+        captionPresetId: "mozi" as const,
+        timeframeStartSec: 0,
+        timeframeEndSec: 3600,
+        removeSilence: true,
+        autoCensorProfanity: false,
+        autoBRoll: true,
+        autoHook: true,
+      };
 
-    const { project: defaultProj } = await createClippingProject(basePayload);
-    expect(defaultProj.clips.length).toBeGreaterThanOrEqual(10);
-    expect(defaultProj.clips.length).toBeLessThanOrEqual(15);
-    expect(defaultProj.clips.length).toBe(12);
-    expect(new Set(defaultProj.clips.map((c) => c.title)).size).toBe(12);
-    expect(defaultProj.clips.every((c) => c.watermark === false)).toBe(true);
+      const { project: defaultProj } = await createClippingProject(basePayload);
+      expect(defaultProj.clips.length).toBeGreaterThanOrEqual(10);
+      expect(defaultProj.clips.length).toBeLessThanOrEqual(15);
+      expect(defaultProj.clips.length).toBe(12);
+      expect(new Set(defaultProj.clips.map((c) => c.title)).size).toBe(12);
+      expect(defaultProj.clips.every((c) => c.watermark === false)).toBe(true);
 
-    const { project: fifteenProj } = await createClippingProject({
-      ...basePayload,
-      targetClipCount: 15,
-    });
-    expect(fifteenProj.clips.length).toBe(15);
-    expect(new Set(fifteenProj.clips.map((c) => c.title)).size).toBe(15);
+      const { project: fifteenProj } = await createClippingProject({
+        ...basePayload,
+        targetClipCount: 15,
+      });
+      expect(fifteenProj.clips.length).toBe(15);
+      expect(new Set(fifteenProj.clips.map((c) => c.title)).size).toBe(15);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
