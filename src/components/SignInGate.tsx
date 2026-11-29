@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
-import { loginWithGoogleToken, loginWithProvider } from "@/lib/clip-api";
+import { loginWithGoogleToken, loginWithOAuth, loginWithProvider } from "@/lib/clip-api";
 import { useStudio } from "@/lib/store";
 
 interface SignInGateProps {
@@ -12,7 +12,7 @@ interface SignInGateProps {
 }
 
 export function SignInGate({ onSuccess }: SignInGateProps) {
-  const { setUser } = useStudio();
+  const { setUser, backendOnline } = useStudio();
   const [email, setEmail] = useState("");
   const [loadingProvider, setLoadingProvider] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -21,7 +21,7 @@ export function SignInGate({ onSuccess }: SignInGateProps) {
     setErrorMsg(null);
     setLoadingProvider("google");
     try {
-      const res = await loginWithGoogleToken({
+      const res = backendOnline ? await loginWithOAuth("google") : await loginWithGoogleToken({
         name: "Ayush Creator",
         email: "ayush.creator@gmail.com",
       });
@@ -44,7 +44,8 @@ export function SignInGate({ onSuccess }: SignInGateProps) {
     }
     setLoadingProvider(provider);
     try {
-      const res = await loginWithProvider(
+      if (backendOnline && provider === "apple") throw new Error("Apple sign-in is unavailable in this local studio.");
+      const res = backendOnline && (provider === "twitch" || provider === "kick") ? await loginWithOAuth(provider) : await loginWithProvider(
         provider,
         provider === "email" ? email.trim() : undefined
       );

@@ -62,7 +62,7 @@ const PROCESSING_STAGES: Array<{
 
 export function HomeDashboard() {
   const router = useRouter();
-  const { projects, addProject, updateProject } = useStudio();
+  const { projects, addProject, updateProject, backendOnline } = useStudio();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [urlInput, setUrlInput] = useState("");
@@ -88,6 +88,7 @@ export function HomeDashboard() {
   const [autoHook, setAutoHook] = useState(true);
   const [targetClipCount, setTargetClipCount] = useState<number>(12);
 
+  const [processingError, setProcessingError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
@@ -106,7 +107,17 @@ export function HomeDashboard() {
     let active = true;
     const timer = setTimeout(async () => {
       setProbing(true);
-      const result = await probeSourceUrl(urlInput);
+      let result: ProbeResult;
+      try {
+        result = await probeSourceUrl(urlInput, backendOnline);
+      } catch (error) {
+        if (active) {
+          setProcessingError(error instanceof Error ? error.message : "Could not inspect this URL.");
+          setProbe(null);
+          setProbing(false);
+        }
+        return;
+      }
       if (!active) return;
       setProbe(result);
       if (result.isLiveOrVod) {
@@ -120,7 +131,7 @@ export function HomeDashboard() {
       active = false;
       clearTimeout(timer);
     };
-  }, [urlInput, detected.valid]);
+  }, [urlInput, detected.valid, backendOnline]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeJobId) ?? null,
@@ -189,11 +200,13 @@ export function HomeDashboard() {
     }
 
     setSubmitting(true);
+    setProcessingError("");
     try {
       let uploadId: string | undefined;
       if (uploadedFile) {
         const uploaded = await uploadLocalVideo(uploadedFile);
         uploadId = uploaded?.uploadId;
+        if (!uploadId && backendOnline) throw new Error("Video upload failed. Check the file format and upload limit.");
       }
 
       const { project, isRemote } = await createClippingProject({
@@ -218,7 +231,7 @@ export function HomeDashboard() {
         autoHook,
         targetClipCount,
         uploadId,
-      });
+      }, backendOnline || Boolean(uploadId));
 
       addProject(project);
       setActiveJobId(project.id);
@@ -244,6 +257,7 @@ export function HomeDashboard() {
                   statusMessage: data.message || "Processing...",
                 });
               }
+              if (data.stage === "failed") es.close();
               if (data.stage === "completed") {
                 es.close();
                 router.push(`/projects/${project.id}`);
@@ -252,15 +266,15 @@ export function HomeDashboard() {
               // ignore malformed SSE chunk
             }
           };
-          es.onerror = () => {
-            es.close();
-          };
+          // EventSource reconnects automatically and receives the current project snapshot.
         } catch {
-          runSimulatedPipeline(project.id);
+          setProcessingError("Progress streaming is unavailable. Reopen the project to check its status.");
         }
       } else {
         runSimulatedPipeline(project.id);
       }
+    } catch (error) {
+      setProcessingError(error instanceof Error ? error.message : "Could not start this project.");
     } finally {
       setSubmitting(false);
     }
@@ -269,6 +283,7 @@ export function HomeDashboard() {
   return (
     <div className="opus-hero-glow min-h-full px-5 pb-16 pt-8 md:px-10">
       <div className="mx-auto max-w-6xl space-y-10">
+        {processingError && <p role="alert" className="mx-auto max-w-3xl text-sm text-rose-300">{processingError}</p>}
         {/* Hero Drop-Box Section (Exact OpusClip + 2short.ai fusion) */}
         <section className="mx-auto max-w-3xl text-center">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-medium text-white/80">
