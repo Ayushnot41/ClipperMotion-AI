@@ -121,13 +121,21 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
             setProjects(remote.projects);
           }
           if (remote.templates && remote.templates.length > 0) {
-            setTemplates(remote.templates);
+            const seenT = new Set(remote.templates.map((t) => t.id));
+            setTemplates([
+              ...remote.templates,
+              ...INITIAL_TEMPLATES.filter((t) => !seenT.has(t.id)),
+            ]);
           }
           if (remote.scheduledPosts) {
             setScheduledPosts(remote.scheduledPosts);
           }
           if (remote.assets && remote.assets.length > 0) {
-            setAssets(remote.assets);
+            const seenA = new Set(remote.assets.map((a) => a.id));
+            setAssets([
+              ...remote.assets,
+              ...INITIAL_ASSETS.filter((a) => !seenA.has(a.id)),
+            ]);
           }
         }
       })

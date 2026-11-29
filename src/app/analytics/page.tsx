@@ -101,32 +101,69 @@ export default function AnalyticsPage() {
           })}
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-5">
-          <h2 className="text-sm font-bold text-white">
-            Top Performing Clips by AI Virality Score
-          </h2>
-          <div className="mt-4 space-y-3">
-            {stats.topClips.map((clip) => (
-              <Link
-                key={clip.id}
-                href={`/editor/${clip.id}`}
-                className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-black/35 p-3 transition-colors hover:border-white/25"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-white">
-                    {clip.title}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border border-white/10 bg-[#121216] p-5">
+            <h2 className="text-sm font-bold text-white">
+              Signal Breakdown Chart (Top Clips)
+            </h2>
+            <p className="mt-0.5 text-xs text-white/50">
+              Virality, 3s Hook, and Engagement distribution across top renders.
+            </p>
+            <svg
+              role="img"
+              aria-label="Top Clips Virality Bar Chart"
+              viewBox="0 0 480 180"
+              className="mt-4 h-44 w-full"
+            >
+              {stats.topClips.map((clip, i) => {
+                const y = 14 + i * 33;
+                const wOverall = Math.max(8, (clip.virality.overall / 99) * 320);
+                const wHook = Math.max(6, (clip.virality.hook / 99) * 320);
+                return (
+                  <g key={clip.id}>
+                    <text x="0" y={y + 11} fill="#a1a1aa" fontSize="10">
+                      #{i + 1} {clip.title.slice(0, 14)}
+                    </text>
+                    <rect x="115" y={y} width="320" height="8" rx="4" fill="#27272a" />
+                    <rect x="115" y={y} width={wOverall} height="8" rx="4" fill="#8b5cf6" />
+                    <rect x="115" y={y + 11} width="320" height="5" rx="2.5" fill="#18181b" />
+                    <rect x="115" y={y + 11} width={wHook} height="5" rx="2.5" fill="#10b981" />
+                    <text x="444" y={y + 10} fill="#e4e4e7" fontSize="10" fontWeight="700">
+                      {clip.virality.overall}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#121216] p-5">
+            <h2 className="text-sm font-bold text-white">
+              Top Performing Clips by AI Virality Score
+            </h2>
+            <div className="mt-4 space-y-3">
+              {stats.topClips.map((clip) => (
+                <Link
+                  key={clip.id}
+                  href={`/editor/${clip.id}`}
+                  className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-black/35 p-3 transition-colors hover:border-white/25"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-white">
+                      {clip.title}
+                    </div>
+                    <div className="mt-0.5 text-xs text-white/50">
+                      Hook {clip.virality.hook} • Flow {clip.virality.flow} •
+                      Engagement {clip.virality.engagement} •{" "}
+                      {clip.exportQuality.toUpperCase()}
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-xs text-white/50">
-                    Hook {clip.virality.hook} • Flow {clip.virality.flow} •
-                    Engagement {clip.virality.engagement} •{" "}
-                    {clip.exportQuality.toUpperCase()}
-                  </div>
-                </div>
-                <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">
-                  {clip.virality.overall}/99
-                </span>
-              </Link>
-            ))}
+                  <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">
+                    {clip.virality.overall}/99
+                  </span>
+                </Link>
+              ))}
+            </div>
           </div>
         </div>
       </div>

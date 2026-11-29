@@ -429,7 +429,7 @@ def download(url: str, folder: Path, meta: dict[str, Any]) -> Path:
     args = [
         *downloader(),
         "-f",
-        "bv*+ba/b",
+        "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
         "--merge-output-format",
         "mkv",
         "--restrict-filenames",
@@ -438,7 +438,7 @@ def download(url: str, folder: Path, meta: dict[str, Any]) -> Path:
         "--print",
         "after_move:filepath",
     ]
-    seconds = max(10, int(os.environ.get("CLIPPER_LIVE_SECONDS", "300")))
+    seconds = max(10, int(os.environ.get("CLIPPER_LIVE_SECONDS", "90")))
     if meta.get("liveStatus") == "is_live":
         args.extend(["--downloader", FFMPEG, "--downloader-args", f"ffmpeg_o:-t {seconds}"])
     try:

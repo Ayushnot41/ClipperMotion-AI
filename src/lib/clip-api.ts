@@ -159,7 +159,7 @@ export async function probeSourceUrl(url: string): Promise<ProbeResult> {
       method: "POST",
       body: JSON.stringify({ url: detected.normalizedUrl || url }),
     },
-    8000
+    20000
   );
 
   if (remote) {

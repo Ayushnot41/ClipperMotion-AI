@@ -383,23 +383,32 @@ def search_moments(clips: list[dict[str, Any]], query: str) -> list[dict[str, An
     terms = set(re.findall(r"\w+", query.lower()))
     if not terms:
         return []
-    matches = []
+    exact_matches = []
+    partial_matches = []
     for clip in clips:
         text = " ".join(
             [clip.get("title", ""), clip.get("hookText", ""), *(w.get("text", "") for w in clip.get("transcript", []))]
         ).lower()
-        hits = [t for t in terms if t in text]
-        if hits:
-            matches.append(
-                {
-                    "clipId": clip["id"],
-                    "title": clip["title"],
-                    "sourceStartSec": clip["sourceStartSec"],
-                    "sourceEndSec": clip["sourceEndSec"],
-                    "matchedTerms": hits,
-                    "score": len(hits),
-                }
-            )
+        hits = [
+            t
+            for t in terms
+            if re.search(rf"\b{re.escape(t)}\b", text) or (len(t) > 2 and t in text)
+        ]
+        if not hits:
+            continue
+        item = {
+            "clipId": clip["id"],
+            "title": clip["title"],
+            "sourceStartSec": clip["sourceStartSec"],
+            "sourceEndSec": clip["sourceEndSec"],
+            "matchedTerms": hits,
+            "score": len(hits),
+        }
+        if len(hits) == len(terms):
+            exact_matches.append(item)
+        else:
+            partial_matches.append(item)
+    matches = exact_matches if exact_matches else partial_matches
     return sorted(matches, key=lambda m: -m["score"])
 
 

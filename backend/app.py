@@ -378,13 +378,31 @@ def clip_thumbnail(cid: str, user=User):
     p, c = find_clip(cid, user)
     thumb = engine.folder(p["id"]) / f"{c['id']}.jpg"
     if not thumb.is_file():
-        raise HTTPException(404, "Thumbnail not ready.")
+        src = engine.source(p["id"])
+        media.command(
+            [
+                media.FFMPEG,
+                "-loglevel",
+                "error",
+                "-ss",
+                c["sourceStartSec"],
+                "-i",
+                src,
+                "-frames:v",
+                1,
+                "-vf",
+                "scale=480:-2",
+                "-y",
+                thumb,
+            ],
+            timeout=60,
+        )
     return FileResponse(thumb, media_type="image/jpeg")
 
 
 @app.get("/api/clips/{cid}/stream")
 def clip_stream(cid: str, user=User):
-    _p, c = find_clip(cid, user)
+    p, c = find_clip(cid, user)
     stream_rec = read("clip_stream", c["id"])
     if stream_rec:
         job = read("export", stream_rec["jobId"])
@@ -395,6 +413,17 @@ def clip_stream(cid: str, user=User):
                 filename=f"{c['id']}.mp4",
                 content_disposition_type="inline",
             )
+    job = engine.job_for(c, p["owner"], c.get("exportQuality", "1080p"), c["layout"]["aspectRatio"], "mp4")
+    engine.export(job["jobId"])
+    put("clip_stream", c["id"], {"jobId": job["jobId"]})
+    fresh = read("export", job["jobId"])
+    if fresh and fresh.get("status") == "ready" and fresh.get("path") and Path(fresh["path"]).is_file():
+        return FileResponse(
+            Path(fresh["path"]),
+            media_type="video/mp4",
+            filename=f"{c['id']}.mp4",
+            content_disposition_type="inline",
+        )
     raise HTTPException(404, "Preview stream is still rendering.")
 
 

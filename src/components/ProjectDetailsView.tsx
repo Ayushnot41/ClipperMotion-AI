@@ -67,6 +67,15 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
       setMatchedClipIds(null);
       return;
     }
+    const q = query.trim().toLowerCase();
+    const localIds = project.clips
+      .filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.hookText.toLowerCase().includes(q) ||
+          c.transcript.some((w) => w.text.toLowerCase().includes(q))
+      )
+      .map((c) => c.id);
     if (backendOnline) {
       const hits = await searchProjectMomentsApi(project.id, query.trim());
       if (hits.length > 0) {
@@ -74,19 +83,7 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
         return;
       }
     }
-    const q = query.trim().toLowerCase();
-    setMatchedClipIds(
-      new Set(
-        project.clips
-          .filter(
-            (c) =>
-              c.title.toLowerCase().includes(q) ||
-              c.hookText.toLowerCase().includes(q) ||
-              c.transcript.some((w) => w.text.toLowerCase().includes(q))
-          )
-          .map((c) => c.id)
-      )
-    );
+    setMatchedClipIds(new Set(localIds));
   };
 
   const handleRerank = async (e: React.FormEvent) => {
@@ -271,28 +268,28 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
 
       {/* OpusClip Moment Search & Explainable AI Prompt Rerank */}
       <div className="grid gap-3 rounded-2xl border border-white/10 bg-[#111114] p-4 md:grid-cols-2">
-        <div className="relative flex items-center">
-          <Search className="ml-3 h-3.5 w-3.5 text-white/45" />
+        <div className="relative flex min-w-0 items-center">
+          <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-white/45" />
           <input
             type="search"
             value={momentSearch}
             onChange={(e) => void handleMomentSearch(e.target.value)}
             placeholder="Search spoken words, hooks, or moments inside clips..."
-            className="h-9 w-full rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 text-xs text-white placeholder:text-white/40 focus:border-violet-400/50 focus:outline-none"
+            className="h-9 min-w-0 w-full rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 text-xs text-white placeholder:text-white/40 focus:border-violet-400/50 focus:outline-none"
           />
         </div>
-        <form onSubmit={handleRerank} className="flex gap-2">
+        <form onSubmit={handleRerank} className="flex min-w-0 gap-2">
           <input
             type="text"
             value={rerankPrompt}
             onChange={(e) => setRerankPrompt(e.target.value)}
             placeholder="Rerank prompt (e.g. funny clutches, strategy tips)"
-            className="h-9 flex-1 rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white placeholder:text-white/40 focus:border-violet-400/50 focus:outline-none"
+            className="h-9 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white placeholder:text-white/40 focus:border-violet-400/50 focus:outline-none"
           />
           <button
             type="submit"
             disabled={reranking || !backendOnline}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/20 px-3.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 disabled:opacity-50"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-violet-400/40 bg-violet-500/20 px-3.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 disabled:opacity-50"
           >
             {reranking ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -313,6 +310,19 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
       {scheduledToast && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-4 py-2.5 text-xs font-medium text-emerald-200">
           Scheduled &ldquo;{scheduledToast}&rdquo; to Social Calendar!
+        </div>
+      )}
+
+      {matchedClipIds !== null && sortedClips.length === 0 && (
+        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#121216] px-4 py-3 text-xs text-white/70">
+          <span>No generated clips matched &ldquo;{momentSearch}&rdquo;.</span>
+          <button
+            type="button"
+            onClick={() => void handleMomentSearch("")}
+            className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 font-semibold text-white hover:bg-white/20"
+          >
+            Clear Filter
+          </button>
         </div>
       )}
 

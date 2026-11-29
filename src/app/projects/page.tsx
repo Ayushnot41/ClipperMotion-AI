@@ -99,6 +99,8 @@ export default function ProjectsIndexPage() {
               0,
               ...project.clips.map((c) => c.virality.overall)
             );
+            const thumb =
+              project.thumbnailUrl || project.clips[0]?.thumbnailUrl || "";
             return (
               <div
                 key={project.id}
@@ -116,11 +118,17 @@ export default function ProjectsIndexPage() {
                       : "aspect-video w-full"
                   }`}
                 >
-                  <img
-                    src={project.thumbnailUrl}
-                    alt={project.title}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
+                  {thumb ? (
+                    <img
+                      src={thumb}
+                      alt={project.title}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-violet-950/80 via-zinc-900 to-emerald-950/60">
+                      <Clapperboard className="h-7 w-7 text-white/40" />
+                    </div>
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25" />
                   <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-white">
                     {formatDuration(project.durationSec)}

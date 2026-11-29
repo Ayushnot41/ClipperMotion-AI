@@ -308,6 +308,15 @@ def test_long_video_12_unique_clips_editor_exports_and_restart(studio_env: Path)
         assert mk.status_code == 200
         rr = client.post(f"/api/projects/{pid}/rerank", json={"prompt": "clutch highlight"})
         assert rr.status_code == 200
+        reranked = rr.json()["clips"]
+        assert len(reranked) >= 10
+        assert reranked[0]["videoUrl"].endswith("/stream")
+        assert reranked[0]["thumbnailUrl"].endswith("/thumbnail")
+        assert client.get(f"/api/clips/{reranked[0]['id']}/stream", headers={"Range": "bytes=0-127"}).status_code in (200, 206)
+        mom = client.get(f"/api/projects/{pid}/moments", params={"q": reranked[4]["title"]})
+        assert mom.status_code == 200
+        assert len(mom.json()["moments"]) == 1 and mom.json()["moments"][0]["clipId"] == reranked[4]["id"]
+        first = reranked[0]
         var = client.post(f"/api/clips/{first['id']}/variants", json={"aspectRatio": "1:1"})
         assert var.status_code == 200
         br = client.post(f"/api/clips/{first['id']}/broll/suggest", json={"prompt": "crowd", "timestampSec": 1.0})

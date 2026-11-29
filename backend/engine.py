@@ -340,6 +340,16 @@ def process(pid: str) -> None:
             }
         else:
             info = media.probe_url(settings["sourceUrl"])
+            project_stage(
+                pid,
+                "fetching",
+                9,
+                f"Capturing {info.get('channel') or info.get('platform')} video streams...",
+                title=settings.get("title") or info.get("title"),
+                channelName=info.get("channel") or "",
+                thumbnailUrl=info.get("thumbnailUrl") or "",
+                platform=info.get("platform"),
+            )
             try:
                 src = media.download(settings["sourceUrl"], dest, info)
             except media.YouTubeVerificationBlockedError:
@@ -563,6 +573,20 @@ def rerank_project(pid: str, prompt: str, weights: dict[str, float]) -> list[dic
     )
     clips = [build_clip(pid, i + 1, settings, c) for i, c in enumerate(picks)]
     _dedupe_titles(clips)
-    # Preserve preview stream links where timestamps match, otherwise keep thumbnail cleanly
+    prev_by_span = {
+        (round(float(old["sourceStartSec"]), 1), round(float(old["sourceEndSec"]), 1)): old
+        for old in project.get("clips", [])
+    }
+    for c in clips:
+        span_key = (round(float(c["sourceStartSec"]), 1), round(float(c["sourceEndSec"]), 1))
+        prev = prev_by_span.get(span_key)
+        c["thumbnailUrl"] = f"{PUBLIC}/api/clips/{c['id']}/thumbnail"
+        c["videoUrl"] = f"{PUBLIC}/api/clips/{c['id']}/stream"
+        if prev:
+            prev_stream = read("clip_stream", prev["id"])
+            if prev_stream and not read("clip_stream", c["id"]):
+                put("clip_stream", c["id"], prev_stream)
+            if prev.get("downloadUrl"):
+                c["downloadUrl"] = prev["downloadUrl"]
     modify("project", pid, lambda row: row.update(clips=clips, prompt=settings["prompt"]))
     return clips

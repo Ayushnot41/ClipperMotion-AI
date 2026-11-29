@@ -59,9 +59,9 @@ export default function BrandTemplatesPage() {
 
         <form
           onSubmit={handleCreate}
-          className="grid gap-4 rounded-2xl border border-white/10 bg-[#121216] p-5 md:grid-cols-5 md:items-end"
+          className="grid gap-4 rounded-2xl border border-white/10 bg-[#121216] p-5 md:grid-cols-6 md:items-end"
         >
-          <div className="md:col-span-2">
+          <div className="min-w-0 md:col-span-2">
             <label className="mb-1.5 block text-xs font-medium text-white/65">
               Template Name
             </label>
@@ -74,7 +74,7 @@ export default function BrandTemplatesPage() {
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="mb-1.5 block text-xs font-medium text-white/65">
               Layout
             </label>
@@ -89,17 +89,17 @@ export default function BrandTemplatesPage() {
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0 md:col-span-2">
             <label className="mb-1.5 block text-xs font-medium text-white/65">
               Caption Style ({aspectRatio})
             </label>
-            <div className="flex gap-1.5">
+            <div className="flex min-w-0 gap-1.5">
               <select
                 value={captionPresetId}
                 onChange={(e) =>
                   setCaptionPresetId(e.target.value as CaptionPresetId)
                 }
-                className="h-10 flex-1 rounded-xl border border-white/10 bg-zinc-900 px-2.5 text-xs text-white"
+                className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-zinc-900 px-2.5 text-xs text-white"
               >
                 {CAPTION_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -110,7 +110,7 @@ export default function BrandTemplatesPage() {
               <select
                 value={aspectRatio}
                 onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
-                className="h-10 rounded-xl border border-white/10 bg-zinc-900 px-2 text-xs text-white"
+                className="h-10 w-20 shrink-0 rounded-xl border border-white/10 bg-zinc-900 px-2 text-xs text-white"
               >
                 <option value="9:16">9:16</option>
                 <option value="1:1">1:1</option>
@@ -121,13 +121,13 @@ export default function BrandTemplatesPage() {
 
           <button
             type="submit"
-            className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-xs font-semibold text-black hover:bg-zinc-200"
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-4 text-xs font-semibold text-black hover:bg-zinc-200"
           >
             <Plus className="h-4 w-4" />
             <span>Save Template</span>
           </button>
 
-          <div className="md:col-span-5 flex items-center gap-3 text-xs text-white/60">
+          <div className="md:col-span-6 flex items-center gap-3 text-xs text-white/60">
             <span>Facecam Split Height: {splitRatioPercent}%</span>
             <input
               type="range"
