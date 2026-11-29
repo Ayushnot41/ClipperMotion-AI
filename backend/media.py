@@ -71,12 +71,17 @@ FFPROBE = resolve_ffprobe()
 
 
 def command(args: list[Any], timeout: int | None = None, cwd: Path | None = None) -> bytes:
-    proc = subprocess.run(
-        [str(a) for a in args],
-        capture_output=True,
-        timeout=timeout,
-        cwd=str(cwd) if cwd else None,
-    )
+    try:
+        proc = subprocess.run(
+            [str(a) for a in args],
+            capture_output=True,
+            timeout=timeout,
+            cwd=str(cwd) if cwd else None,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(
+            f"Media fetch exceeded {timeout}s limit. For hours-long VODs, try a shorter Stream Window."
+        ) from exc
     if proc.returncode:
         err = proc.stderr.decode(errors="replace")[-1800:].strip()
         raise ValueError(err or "Media command failed.")
@@ -426,23 +431,49 @@ def download(url: str, folder: Path, meta: dict[str, Any]) -> Path:
         return _download_direct_media(url, folder, direct_ext)
     if meta.get("liveStatus") == "is_upcoming":
         raise ValueError("This broadcast has not started yet.")
+
+    live_seconds = max(10, int(os.environ.get("CLIPPER_LIVE_SECONDS", "90")))
+    max_vod = max(60, int(os.environ.get("CLIPPER_MAX_VOD_SECONDS", "180")))
+    dur = float(meta.get("durationSec") or 0.0)
+    req_a = max(0.0, float(meta.get("requestedStartSec") or 0.0))
+    req_b = float(meta.get("requestedEndSec") or 0.0)
+    is_live = meta.get("liveStatus") == "is_live"
+    needs_vod_slice = (not is_live) and (dur > max_vod or (req_a > 0 and req_b > req_a))
+
+    fmt = (
+        "bv*[height<=720][vcodec^=avc1]+ba/bv*[height<=720]+ba/b[height<=720]/b"
+        if (is_live or needs_vod_slice)
+        else "bv*[height<=1080][vcodec^=avc1]+ba/bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b"
+    )
     args = [
         *downloader(),
         "-f",
-        "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
+        fmt,
         "--merge-output-format",
-        "mkv",
+        "mp4",
         "--restrict-filenames",
         "-o",
         str(folder / "source.%(ext)s"),
         "--print",
         "after_move:filepath",
     ]
-    seconds = max(10, int(os.environ.get("CLIPPER_LIVE_SECONDS", "90")))
-    if meta.get("liveStatus") == "is_live":
-        args.extend(["--downloader", FFMPEG, "--downloader-args", f"ffmpeg_o:-t {seconds}"])
+    timeout_sec = live_seconds + 180
+    if is_live:
+        args.extend(["--downloader", FFMPEG, "--downloader-args", f"ffmpeg_o:-t {live_seconds}"])
+    elif needs_vod_slice:
+        sa = req_a if req_a > 0 else (60.0 if dur > max_vod * 2 else 0.0)
+        if dur > 0:
+            sa = min(sa, max(0.0, dur - min(dur, float(max_vod))))
+        span = float(max_vod) if (req_b <= sa or req_b - sa > max_vod) else (req_b - sa)
+        sb = min(dur, sa + span) if dur > 0 else (sa + span)
+        args.extend(["--download-sections", f"*{int(sa)}-{int(sb)}"])
+        meta["windowSliced"] = True
+        timeout_sec = max(360, int(sb - sa) + 210)
+    else:
+        timeout_sec = 240
+
     try:
-        raw = command([*args, "--", url], timeout=seconds + 120)
+        raw = command([*args, "--", url], timeout=timeout_sec)
     except Exception as exc:
         raise _friendly_download_error(exc) from exc
     path = Path(raw.decode(errors="replace").strip().splitlines()[-1]).resolve()

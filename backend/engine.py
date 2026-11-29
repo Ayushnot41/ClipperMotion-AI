@@ -340,6 +340,8 @@ def process(pid: str) -> None:
             }
         else:
             info = media.probe_url(settings["sourceUrl"])
+            info["requestedStartSec"] = float(settings.get("timeframeStartSec") or 0.0)
+            info["requestedEndSec"] = float(settings.get("timeframeEndSec") or 0.0)
             project_stage(
                 pid,
                 "fetching",
@@ -350,6 +352,21 @@ def process(pid: str) -> None:
                 thumbnailUrl=info.get("thumbnailUrl") or "",
                 platform=info.get("platform"),
             )
+            hb_stop = threading.Event()
+
+            def _heartbeat() -> None:
+                pct = 10
+                while not hb_stop.wait(6.0):
+                    project_stage(
+                        pid,
+                        "fetching",
+                        min(16, pct),
+                        f"Capturing {info.get('channel') or info.get('platform')} video streams ({min(16, pct)}%)...",
+                    )
+                    pct = min(16, pct + 1)
+
+            hb_thread = threading.Thread(target=_heartbeat, daemon=True)
+            hb_thread.start()
             try:
                 src = media.download(settings["sourceUrl"], dest, info)
             except media.YouTubeVerificationBlockedError:
@@ -390,17 +407,24 @@ def process(pid: str) -> None:
                     )
                 else:
                     raise
+            finally:
+                hb_stop.set()
+                hb_thread.join(timeout=1.0)
         meta = media.inspect(src)
         put("source", pid, {"path": str(src), "info": info, **meta})
 
     entry = read("source", pid)
     assert entry is not None
     src = Path(entry["path"])
-    a = float(settings.get("timeframeStartSec") or 0.0)
-    b = min(
-        float(entry["durationSec"]),
-        float(settings.get("timeframeEndSec") or entry["durationSec"]),
-    )
+    if entry["info"].get("windowSliced"):
+        a = 0.0
+        b = float(entry["durationSec"])
+    else:
+        a = float(settings.get("timeframeStartSec") or 0.0)
+        b = min(
+            float(entry["durationSec"]),
+            float(settings.get("timeframeEndSec") or entry["durationSec"]),
+        )
     if a >= b:
         raise ValueError("Selected timeframe lies outside the source duration.")
 

@@ -327,6 +327,7 @@ export function HomeDashboard() {
                 <Link2 className="ml-3.5 h-4 w-4 shrink-0 text-white/45" />
                 <input
                   type="text"
+                  size={1}
                   value={urlInput}
                   onChange={(e) => {
                     const value = e.target.value;
@@ -337,11 +338,11 @@ export function HomeDashboard() {
                     }
                   }}
                   placeholder="Drop a video link or upload a file (YouTube, Live Stream, Twitch, Kick...)"
-                  className="h-12 min-w-0 flex-1 bg-transparent px-3 text-sm text-white placeholder:text-white/40 focus:outline-none"
+                  className="h-12 w-0 min-w-0 flex-1 bg-transparent px-3 text-sm text-white placeholder:text-white/40 focus:outline-none"
                 />
                 {urlInput && (
                   <span
-                    className="mr-2 hidden max-w-[130px] shrink-0 truncate rounded-full border border-white/10 px-2 py-0.5 text-[11px] font-semibold sm:inline-flex"
+                    className="mr-2 hidden max-w-[118px] shrink-0 truncate rounded-full border border-white/10 px-2 py-0.5 text-[11px] font-semibold sm:inline-flex"
                     style={{
                       color: detected.badgeColor,
                       backgroundColor: "rgba(255,255,255,0.05)",
