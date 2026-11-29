@@ -12,9 +12,13 @@ node_modules_old_*/
 !.yarn/releases
 !.yarn/versions
 
-# backend virtualenvs & python caches (never commit)
+# backend virtualenvs, runtime data, storage & caches (never commit)
 backend/.venv/
 backend/.cache/
+backend/data/
+backend/storage/
+backend/tmp/
+backend/*.sqlite*
 .venv/
 venv/
 .cache/
