@@ -45,6 +45,7 @@ playwright-report/
 *.pem
 *.key
 *.log
+*cookies*.txt
 
 # debug
 npm-debug.log*

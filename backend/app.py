@@ -201,10 +201,12 @@ def create(
     data = settings.model_dump()
     if settings.uploadId:
         own("upload", settings.uploadId, user)
-    elif settings.platform == "upload":
-        raise HTTPException(422, "Upload a video file before creating a local upload project.")
+    elif settings.sourceUrl.strip():
+        detected_plat = media.platform(settings.sourceUrl)
+        if settings.platform == "upload":
+            data["platform"] = detected_plat
     else:
-        media.platform(settings.sourceUrl)
+        raise HTTPException(422, "Upload a video file before creating a local upload project.")
 
     base_url = _request_base_url(req)
     with engine.gate:
@@ -593,3 +595,31 @@ def delete_asset(asset_id: str, user=User):
             if row.get("id") == asset_id and remove("assets", f"{row.get('owner')}:{asset_id}"):
                 return {"ok": True}
     raise HTTPException(404, "Asset not found.")
+
+
+@app.get("/api/auth/cookies/status")
+def cookie_status():
+    configured = media.cookies_path() is not None
+    return {"configured": configured}
+
+
+@app.post("/api/auth/cookies")
+async def upload_cookies(file: UploadFile, user=User):
+    content = await file.read()
+    text = content.decode("utf-8", errors="replace")
+    if len(content) > 2 * 1024 * 1024 or not content.strip():
+        raise HTTPException(400, "Provide a non-empty Netscape cookies.txt file under 2 MB.")
+    if "youtube" not in text.lower() and "# netscape" not in text.lower() and "\t" not in text:
+        raise HTTPException(400, "File does not look like a Netscape cookies.txt export.")
+    target = media.data_root() / "youtube_cookies.txt"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    return {"configured": True}
+
+
+@app.delete("/api/auth/cookies")
+def clear_cookies(user=User):
+    target = media.data_root() / "youtube_cookies.txt"
+    existed = target.is_file()
+    target.unlink(missing_ok=True)
+    return {"configured": media.cookies_path() is not None, "removed": existed}

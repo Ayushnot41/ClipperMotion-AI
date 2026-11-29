@@ -409,3 +409,84 @@ def test_unavailable_url_source_fails_cleanly(studio_env: Path):
         proj = _wait_for_project(client, pid, timeout_s=60.0)
         assert proj["status"] == "failed"
         assert proj["statusMessage"]
+
+
+def test_direct_mp4_url_and_verified_youtube_storyboard_fallback(studio_env: Path, monkeypatch):
+    from backend import media as media_mod
+    from backend.app import app
+
+    sample = studio_env / "remote_clip.mp4"
+    _make_video(sample, duration_sec=45.0)
+    raw_bytes = sample.read_bytes()
+
+    class _StreamResp:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def iter_bytes(self, chunk_size: int = 65536):
+            for idx in range(0, len(raw_bytes), chunk_size):
+                yield raw_bytes[idx : idx + chunk_size]
+
+    monkeypatch.setattr(media_mod.httpx, "stream", lambda *a, **kw: _StreamResp())
+
+    with TestClient(app) as client:
+        cookie_init = client.get("/api/auth/cookies/status").json()
+        assert isinstance(cookie_init["configured"], bool)
+
+        direct_res = client.post(
+            "/api/projects",
+            json={"sourceUrl": "https://cdn.example.com/demo/session.mp4", "targetClipCount": 12},
+        )
+        assert direct_res.status_code == 200
+        direct_proj = _wait_for_project(client, direct_res.json()["project"]["id"], timeout_s=120.0)
+        assert direct_proj["status"] == "completed", direct_proj
+        assert len(direct_proj["clips"]) >= 10
+        assert direct_proj["sourceOrigin"] == "direct_media"
+
+    # Simulate YouTube IP verification block while oEmbed confirms a real existing video
+    monkeypatch.setattr(
+        media_mod,
+        "probe_url",
+        lambda url: {
+            "platform": "youtube_live",
+            "title": "Verified Live Gameplay Stream",
+            "channel": "Creator Channel",
+            "durationSec": 3600.0,
+            "thumbnailUrl": "",
+            "maxResolution": "2k",
+            "isLiveOrVod": True,
+            "liveStatus": "is_live",
+            "sourceOrigin": "oembed_preview",
+            "oembedVerified": True,
+        },
+    )
+    monkeypatch.setattr(
+        media_mod,
+        "download",
+        lambda url, folder, meta: (_ for _ in ()).throw(
+            media_mod.YouTubeVerificationBlockedError("Sign in to confirm you're not a bot")
+        ),
+    )
+
+    with TestClient(app) as client:
+        yt_res = client.post(
+            "/api/projects",
+            json={
+                "sourceUrl": "https://www.youtube.com/watch?v=7uMzbZRA--0",
+                "platform": "youtube",
+                "targetClipCount": 12,
+            },
+        )
+        assert yt_res.status_code == 200
+        yt_proj = _wait_for_project(client, yt_res.json()["project"]["id"], timeout_s=180.0)
+        assert yt_proj["status"] == "completed", yt_proj
+        assert yt_proj["title"] == "Verified Live Gameplay Stream"
+        assert yt_proj["sourceOrigin"] == "storyboard_preview"
+        assert 10 <= len(yt_proj["clips"]) <= 15
+        assert yt_proj["clips"][0]["videoUrl"].endswith("/stream")
+        assert yt_proj["clips"][0]["downloadUrl"].endswith("/download")

@@ -323,7 +323,7 @@ export function HomeDashboard() {
             className="mt-7 rounded-2xl border border-white/15 bg-[#141417]/95 p-2 shadow-[0_20px_70px_-20px_rgba(124,58,237,0.35)] backdrop-blur-xl"
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative flex flex-1 items-center">
+              <div className="relative flex min-w-0 flex-1 items-center">
                 <Link2 className="ml-3.5 h-4 w-4 shrink-0 text-white/45" />
                 <input
                   type="text"
@@ -337,11 +337,11 @@ export function HomeDashboard() {
                     }
                   }}
                   placeholder="Drop a video link or upload a file (YouTube, Live Stream, Twitch, Kick...)"
-                  className="h-12 w-full bg-transparent px-3 text-sm text-white placeholder:text-white/40 focus:outline-none"
+                  className="h-12 min-w-0 flex-1 bg-transparent px-3 text-sm text-white placeholder:text-white/40 focus:outline-none"
                 />
                 {urlInput && (
                   <span
-                    className="mr-2 hidden shrink-0 rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex"
+                    className="mr-2 hidden max-w-[145px] shrink-0 truncate rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex"
                     style={{
                       color: detected.badgeColor,
                       backgroundColor: "rgba(255,255,255,0.05)",
@@ -480,7 +480,7 @@ export function HomeDashboard() {
                         key={m.id}
                         type="button"
                         onClick={() => setAiModel(m.id)}
-                        className={`cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                        className={`min-w-0 cursor-pointer truncate rounded-xl border px-2 py-2 text-xs font-semibold transition-colors ${
                           aiModel === m.id
                             ? "border-violet-400/60 bg-violet-500/20 text-white"
                             : "border-white/10 bg-white/[0.03] text-white/60 hover:text-white"
