@@ -43,6 +43,10 @@ Supports YouTube Videos, YouTube Live Streams / VODs, Twitch VODs/Clips, Kick VO
   - Response: `{ project: Project }`
 - `GET /api/projects/:id/events` (SSE)
   - Emits: `{ stage: ProjectStatus, progress: number, message: string, project?: Project }`
+- `POST /api/projects/:id/retry`
+- `GET /api/projects/:id/moments?q=<query>`
+- `POST /api/projects/:id/markers`
+- `POST /api/projects/:id/rerank`
 - `DELETE /api/projects/:id`
 
 ---
@@ -50,9 +54,12 @@ Supports YouTube Videos, YouTube Live Streams / VODs, Twitch VODs/Clips, Kick VO
 ## 3. Clips, Virality Score & Pro Editor Mutations
 - `GET /api/clips/:clipId`
   - Response: `{ clip: Clip, project: Project }`
+- `GET /api/clips/:clipId/stream` & `GET /api/clips/:clipId/thumbnail`
 - `PATCH /api/clips/:clipId`
-  - Body: Partial `Clip` editor fields (`title`, `sourceStartSec`, `sourceEndSec`, `transcript`, `captionStyle`, `layout`, `bRoll`, `overlays`, `audio`)
+  - Body: Partial `Clip` editor fields (`title`, `sourceStartSec`, `sourceEndSec`, `transcript`, `captionStyle`, `layout` incl. `protectedRegion`, `bRoll`, `overlays`, `audio`, `feedback`)
   - Response: `{ clip: Clip }`
+- `POST /api/clips/:clipId/variants`
+  - Body: `{ aspectRatio: AspectRatio, layoutMode?: LayoutMode, captionPresetId?: CaptionPresetId }`
 - `POST /api/clips/:clipId/broll/suggest`
   - Body: `{ prompt: string, timestampSec: number }`
   - Response: `{ segments: BRollSegment[] }`
@@ -65,10 +72,11 @@ Supports YouTube Videos, YouTube Live Streams / VODs, Twitch VODs/Clips, Kick VO
   - Response: `{ jobId: string, status: "queued" | "rendering" | "ready", downloadUrl?: string, progress: number }`
 - `GET /api/exports/:jobId`
   - Response: `{ jobId: string, status: "queued" | "rendering" | "ready" | "failed", progress: number, downloadUrl?: string }`
+- `GET /api/exports/:jobId/download`
 
 ---
 
 ## 5. Brand Templates, Social Calendar & Asset Library
-- `GET /api/templates` & `POST /api/templates`
-- `GET /api/calendar` & `POST /api/calendar` & `DELETE /api/calendar/:postId`
-- `GET /api/assets` & `POST /api/assets`
+- `GET /api/templates` & `POST /api/templates` & `DELETE /api/templates/:id`
+- `GET /api/calendar` & `POST /api/calendar` & `PATCH /api/calendar/:postId` & `DELETE /api/calendar/:postId`
+- `GET /api/assets` & `POST /api/assets` & `DELETE /api/assets/:assetId`

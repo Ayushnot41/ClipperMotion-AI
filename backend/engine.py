@@ -93,6 +93,34 @@ def _explain_reason(breakdown: dict[str, Any], words: list[dict[str, Any]]) -> s
     return f"{prefix} ({'; '.join(parts)})."
 
 
+def _enrich_transcript(
+    words: list[dict[str, Any]], start_offset: float
+) -> tuple[list[dict[str, Any]], list[str]]:
+    enriched: list[dict[str, Any]] = []
+    topic_tags: list[str] = []
+    for idx, w in enumerate(words):
+        raw_text = str(w.get("text", "")).strip()
+        clean_token = "".join(ch for ch in raw_text.lower() if ch.isalnum())
+        is_kw = bool(
+            clean_token in analysis.HOOK_WORDS
+            or (len(clean_token) >= 6 and idx % 3 == 1)
+        )
+        if is_kw and len(clean_token) >= 4:
+            tag = f"#{clean_token}"
+            if tag not in topic_tags and len(topic_tags) < 3:
+                topic_tags.append(tag)
+        enriched.append(
+            {
+                **w,
+                "startSec": round(max(0.0, float(w["startSec"]) - start_offset), 3),
+                "endSec": round(max(0.05, float(w["endSec"]) - start_offset), 3),
+                "isKeyword": is_kw,
+            }
+        )
+    hashtags = ["#shorts", "#viral", "#clippermotion", *topic_tags]
+    return enriched, hashtags[:6]
+
+
 def build_clip(
     pid: str,
     index: int,
@@ -110,6 +138,7 @@ def build_clip(
     cid = f"{pid}-{index}"
     preset = PRESETS.get(settings.get("captionPresetId", "mozi"), PRESETS["mozi"])
     split_pct = 38 if index % 2 == 1 else 40
+    transcript, hashtags = _enrich_transcript(words, a)
     return {
         "id": cid,
         "projectId": pid,
@@ -117,7 +146,7 @@ def build_clip(
         "title": title,
         "hookText": hook,
         "description": " ".join(w["text"] for w in words) or reason,
-        "hashtags": ["#shorts", "#viral", "#clippermotion"],
+        "hashtags": hashtags,
         "sourceStartSec": a,
         "sourceEndSec": b,
         "durationSec": round(b - a, 3),
@@ -131,14 +160,7 @@ def build_clip(
             "trendFit": breakdown["trendFit"],
             "reason": reason,
         },
-        "transcript": [
-            {
-                **w,
-                "startSec": round(float(w["startSec"]) - a, 3),
-                "endSec": round(float(w["endSec"]) - a, 3),
-            }
-            for w in words
-        ],
+        "transcript": transcript,
         "captionStyle": preset,
         "layout": {
             "mode": settings["layoutMode"],

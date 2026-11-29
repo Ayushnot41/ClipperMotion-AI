@@ -13,7 +13,9 @@
 [![Free Forever](https://img.shields.io/badge/Watermark-0%20Watermark-16a34a?style=for-the-badge)](#why-clippermotion-ai)
 [![Export Quality](https://img.shields.io/badge/Export-1080p%20%2F%202K%20QHD-7c3aed?style=for-the-badge)](#pro-clip-studio)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.4-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?style=for-the-badge&logo=fastapi&logoColor=white)](./backend/app.py)
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](./backend/requirements.txt)
+[![FFmpeg](https://img.shields.io/badge/FFmpeg-H.264%20%2F%20ASS-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)](./backend/render.py)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind%20CSS-4.3-06b6d4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
 <br/>
@@ -23,7 +25,8 @@
 [Architecture](#️-system-architecture) •
 [Pages & Features](#-studio-routes--features) •
 [Quick Start](#-quick-start-in-60-seconds) •
-[Backend API Contract](#-backend-api-contract-http-localhost8000) •
+[Backend Architecture & API](#-backend-architecture--api-http-localhost8000) •
+[Free Deployment](./DEPLOY_FREE.md) •
 [Contributing](#-contributing)
 
 </div>
@@ -126,110 +129,124 @@ flowchart LR
 
 ---
 
-## 🛠️ Engineering Decisions & Tech Stack
+## 🛠️ Engineering Decisions & Full-Stack Architecture
 
 | Layer | Choice | Engineering Rationale |
 | :--- | :--- | :--- |
-| **Framework** | **Next.js 16.4 (App Router + Turbopack)** | Instant SSR/hydration, dynamic routes (`/projects/[id]`, `/editor/[clipId]`), fast incremental rebuilds |
-| **Styling** | **Tailwind CSS v4 (`@tailwindcss/turbopack`)** | Zero-runtime CSS utilities mapped to dark `#09090b` design tokens & glass blur surfaces |
-| **Motion** | **Framer Motion (`^12.0.0`)** | Smooth expandable settings drawer transitions, interactive timeline & word-pop animations |
-| **State & Sync** | **React Context (`StudioProvider`) + REST/SSE** | Optimistic `localStorage` persistence offline + automatic `:8000` backend sync once `/health` passes |
-| **Verification** | **TypeScript 5 + Vitest 3 + ESLint 9 + GitHub CI** | Strict compile checks, unit tests on URL/reel-count/watermark invariants, zero-error linting |
+| **Frontend Framework** | **Next.js 16.4 (App Router + Turbopack)** | Instant SSR/hydration, dynamic routes (`/projects/[id]`, `/editor/[clipId]`), fast incremental rebuilds |
+| **Styling & Motion** | **Tailwind CSS v4 + Framer Motion 12** | Zero-runtime utilities mapped to dark `#09090b` design tokens, glass blur surfaces & animated drawers |
+| **Backend API Server** | **FastAPI 0.165 + Uvicorn (`backend.app:app`)** | Async SSE pipeline streaming, range-capable MP4 video streaming, SHA-256 cached export queue |
+| **Speech & Vision AI** | **`faster-whisper` (`int8`) + OpenCV Haar Tracking** | Word-level transcription cached locally (`backend/.cache/hf`), speaker-centered crops & kinetic `.ass` subtitles |
+| **Video Engine** | **FFmpeg (`imageio-ffmpeg` / `libx264` + `aac`) + `yt-dlp`** | Exact `1080p` (`1080×1920`) & `2K QHD` (`1440×2560`) MP4 + `FCPXML v1.9` timelines with **0 watermarks** |
+| **Persistence** | **SQLite WAL (`backend/data/studio.sqlite`)** | Checkpointed transcription/activity state enabling safe restarts, retries, explainable reranks & edit variants |
+| **Verification & CI** | **Pytest + TypeScript 5 + Vitest 3 + ESLint 9 + GitHub CI** | Full backend E2E FFmpeg decode verification (`6/6`) alongside strict UI typecheck, unit tests & production build |
 
 ---
 
 ## ⚡ Quick Start in 60 Seconds
 
 ### Prerequisites
-- **Node.js** `20+` (or `22+`)
-- **pnpm** (`npm i -g pnpm`) — *or `npm` / `bun`*
+- **Node.js** `20+` (`pnpm` or `npm`)
+- **Python** `3.11+` (`uv` or `pip` — FFmpeg binary installs automatically via `imageio-ffmpeg`)
 
-### 1. Clone & Install
+### 1. Clone & Install Frontend + Backend
 ```bash
 git clone https://github.com/Ayushnot41/ClipperMotion-AI.git
 cd ClipperMotion-AI
 pnpm install --no-frozen-lockfile
+
+# Install isolated Python 3.11 backend into backend/.venv
+python -m venv backend/.venv
+# Windows: backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+# macOS/Linux: backend/.venv/bin/pip install -r backend/requirements.txt
 ```
 
-### 2. Configure Environment (Optional)
-```bash
-cp .env.example .env.local
+### 2. Run Both Servers (Windows 1-Command Launcher)
+```powershell
+# Automatically clears stale listeners on :8000 / :3000 and starts Full-Stack Studio
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\start-studio.ps1"
 ```
-> By default, `.env.example` points `NEXT_PUBLIC_API_URL` to `http://localhost:8000`. Even without a running backend, the entire frontend launches immediately in **Studio Preview Mode**.
+Or start each service individually:
+```powershell
+# Terminal 1 — Media Engine (:8000, auto-frees port conflicts)
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\backend\start.ps1"
 
-### 3. Run Development Server
-```bash
-pnpm dev
+# Terminal 2 — Next.js Studio UI (:3000)
+pnpm build && pnpm start
 ```
-Open **[http://localhost:3000](http://localhost:3000)** in your browser!
+Open **[http://localhost:3000](http://localhost:3000)** in your browser (**Engine Connected** activates automatically once `http://localhost:8000/health` returns `200`).
 
-### Production Build & Run
-```bash
-pnpm build
-pnpm start
-```
+### ☁️ Deploy Online for \$0/Month (Free Forever)
+See the complete step-by-step cloud guide in **[DEPLOY_FREE.md](./DEPLOY_FREE.md)** using **Hugging Face Spaces Docker (Free 16 GB RAM)** for [backend/Dockerfile](./backend/Dockerfile) + **Vercel Hobby (Free)** for Next.js (or [render.yaml](./render.yaml) on Render Blueprints).
 
 ---
 
-## 🔌 Backend API Contract (`http://localhost:8000`)
+## 🔌 Backend Architecture & API (`http://localhost:8000`)
 
-The frontend connects automatically to any FastAPI / Node media server implementing [API_CONTRACT.md](./API_CONTRACT.md) (`NEXT_PUBLIC_API_URL`, default `http://localhost:8000`):
+The production backend lives cleanly inside [`backend/`](./backend/README.md) with project-local storage (`backend/data/`, `backend/storage/`, `backend/.cache/`) and implements every capability in [API_CONTRACT.md](./API_CONTRACT.md):
 
 <details>
-<summary><strong>View Full Endpoint Map & Expected Capabilities</strong></summary>
+<summary><strong>View Full Implemented Backend Endpoint Map</strong></summary>
 
 1. **Health & CORS**
-   - `GET /health` -> HTTP `200` `{ "ok": true }`
-   - CORS allowed for `http://localhost:3000` and `http://127.0.0.1:3000`
+   - `GET /health` -> HTTP `200` `{ "ok": true, "localStudio": true, "watermark": false, "ffmpegReady": true }`
+   - Multi-origin CORS for `localhost:3000`, `127.0.0.1:3000`, `CLIPPER_FRONTEND_ORIGINS`, and `https://*.vercel.app`
 2. **Authentication**
-   - `POST /api/auth/google` — OAuth sign-in
-   - `POST /api/auth/email` — Provider / email session sign-in
-   - `GET /api/auth/me` — Bearer token verification
-3. **Ingest, Probe & 10–15 Reel Extraction**
-   - `POST /api/projects/probe-url` — Live video/stream metadata via `yt-dlp`
-   - `POST /api/uploads` — Local video multipart ingest (`mp4`, `mov`, `mkv`, `webm`)
-   - `POST /api/projects` — Extract **10–15 unique clips** (`targetClipCount`, default `12`)
-   - `GET /api/projects/:id/events` — Real-time **SSE** pipeline stage updates (`fetching` -> `transcribing` -> `analyzing` -> `reframing` -> `completed`)
-4. **Clip Editing, B-Roll & 2K Export**
-   - `GET /api/clips/:clipId` & `PATCH /api/clips/:clipId`
-   - `POST /api/clips/:clipId/broll/suggest`
-   - `POST /api/clips/:clipId/export` & `GET /api/exports/:jobId` — Async clean MP4 export (`1080p` / `2k`, `watermark: false`)
-5. **Templates, Calendar & Assets Sync**
-   - `GET` / `POST` `/api/templates`
-   - `GET` / `POST` / `DELETE` `/api/calendar`
-   - `GET` / `POST` `/api/assets`
+   - `POST /api/auth/google`, `POST /api/auth/email`, `POST /api/auth/login`, `POST /api/auth/local`, `POST /api/auth/logout`, `GET /api/auth/me`
+   - Distinguishes verified OAuth/SMTP sessions (`GOOGLE_CLIENT_ID` / `SMTP_HOST`) from seamless loopback local studio logins
+3. **16-Platform Ingest, Audio Normalization & 10–15 Reel Extraction**
+   - `POST /api/projects/probe-url` (alias `/api/media/probe-url`) — `yt-dlp` probe with offline fallback metadata
+   - `POST /api/uploads` — multipart ingest for `MP4`, `MOV`, `MKV`, `WebM`, plus automatic waveform visual MP4 conversion for `MP3`, `WAV`, `M4A`
+   - `POST /api/projects` — clamps `targetClipCount` to `10–15` (default `12`), generates disjoint non-overlapping highlights using `faster-whisper` + FFmpeg motion/audio peaks + creator markers, detects cross-project duplicates, and reports honest `shortfallReason` on short footage
+   - `GET /api/projects/:id/events` — real-time **SSE** pipeline stage updates (`fetching` -> `transcribing` -> `analyzing` -> `reframing` -> `completed`)
+   - `POST /api/projects/:id/retry` — resumes failed/interrupted projects from saved SQLite activity/speech checkpoints
+4. **Moment Search, Explainable Reranking & Pro Clip Studio**
+   - `GET /api/projects/:id/moments?q=...` — search spoken transcript words & hooks across clips
+   - `POST /api/projects/:id/markers` & `POST /api/projects/:id/rerank` — creator markers + prompt/signal reranking (`motion`, `audio`, `speech`, `keyword`)
+   - `GET/PATCH /api/clips/:clipId` — trim edits with transcript word rebasing, captions (`captions.json`), protected gameplay HUD region (`protectedRegion`), StreamLadder `camBox` + `splitRatioPercent`, audio filters
+   - `GET /api/clips/:clipId/stream` & `/thumbnail` — byte-range MP4 preview streaming + extracted clip frame thumbnails
+   - `POST /api/clips/:clipId/variants` & `POST /api/clips/:clipId/broll/suggest` — 1-click multi-ratio variants (`9:16`, `1:1`, `4:5`, `16:9`) & contextual B-roll suggestions
+5. **Zero-Watermark 1080p / 2K / FCPXML Export Pipeline**
+   - `POST /api/clips/:clipId/export`, `GET /api/exports/:jobId`, `GET /api/exports/:jobId/download` — async SHA-256 cached H.264/AAC MP4 exports (`1080×1920`, `1440×2560`, `1080×1080`, `1080×1350`, `1920×1080`, `watermark: false`) & Premiere/Final Cut `FCPXML v1.9` timelines
+6. **Templates, Calendar & Assets CRUD**
+   - `GET` / `POST` / `DELETE` `/api/templates`
+   - `GET` / `POST` / `PATCH` / `DELETE` `/api/calendar` (`{ "posts": [...] }`)
+   - `GET` / `POST` / `DELETE` `/api/assets`
 
 </details>
 
-### Current Component Status
+### Current Full-Stack Component Status
 
 | Layer | Status | Details |
 | :--- | :--- | :--- |
-| **Next.js 16 Frontend & Studio UI** | ✅ **Complete & Verified** | Passes `tsc --noEmit`, `vitest`, `eslint`, `next build` & live Chrome E2E verification |
-| **REST + SSE Integration Client** | ✅ **Ready** | Auto-switches from Studio Preview Mode to Live Engine once `:8000/health` responds `200` |
-| **AI Media Processing Backend** | 🔧 **Contract Spec Ready** | Defined in [API_CONTRACT.md](./API_CONTRACT.md) for FastAPI + `yt-dlp` + `faster-whisper` + `ffmpeg` |
+| **Next.js 16 Frontend & Studio UI** | ✅ **Complete & Verified** | Passes `tsc --noEmit`, `vitest`, `eslint` (0 errors), `next build` (12 routes) & browser E2E playback |
+| **REST + SSE Integration Client** | ✅ **Complete & Verified** | Live sync + SSE-to-polling fallback + error recovery card + offline Studio Preview Mode |
+| **FastAPI + FFmpeg + Whisper Backend** | ✅ **Complete & Verified** | Passes `pytest` (`6/6` incl. real `1080p`/`2K` FFmpeg EOF decode & `FCPXML`), Dockerized for free cloud deploy |
 
 ---
 
 ## 🧪 Verification & Quality Checks
 
-Run the complete local verification suite:
+Run the complete local full-stack verification suite:
 
 ```bash
-# 1. Strict TypeScript check
+# 1. Backend integration & FFmpeg/OpenCV pipeline tests
+backend\.venv\Scripts\python.exe -m pytest backend/tests -v
+
+# 2. Strict TypeScript check
 npx tsc --noEmit
 
-# 2. Unit tests (Platform parser, zero-watermark invariants, 10-15 reel generation)
+# 3. Frontend unit tests (Platform parser, zero-watermark invariants, 10-15 reel generation)
 npx vitest run
 
-# 3. ESLint check
+# 4. ESLint check
 npm run lint
 
-# 4. Full production Next.js + Turbopack CSS build
+# 5. Full production Next.js + Turbopack CSS build
 npm run build
 ```
 
-All checks also run automatically on every push and pull request via [GitHub Actions CI](./.github/workflows/ci.yml).
+Both Frontend and Backend checks run automatically on every push and pull request via [GitHub Actions CI](./.github/workflows/ci.yml).
 
 ---
 
@@ -240,13 +257,28 @@ ClipperMotion-AI/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/         # Bug report & feature request templates
 │   ├── PULL_REQUEST_TEMPLATE.md
-│   └── workflows/ci.yml        # Automated tsc + vitest + lint + build CI
+│   └── workflows/ci.yml        # Automated Frontend + Python Backend CI
+├── backend/                    # Production FastAPI + FFmpeg + Whisper + OpenCV engine
+│   ├── app.py                  # FastAPI REST, SSE, upload, stream & export routes
+│   ├── auth.py                 # Loopback + OAuth/SMTP studio sessions
+│   ├── analysis.py             # faster-whisper transcription, peak ranking, search & dedupe
+│   ├── engine.py               # Checkpointed async worker pool, variants & reranking
+│   ├── media.py                # imageio-ffmpeg / PyAV inspection, audio normalization & yt-dlp
+│   ├── models.py               # Pydantic schemas, trim rebasing & validation
+│   ├── render.py               # 1080p/2K H.264/AAC MP4 + ASS subtitles + face tracking + FCPXML
+│   ├── storage.py              # Project-local SQLite WAL persistence (backend/data & storage)
+│   ├── captions.json           # Kinetic caption presets (Mozi, Beasty, Karaoke, etc.)
+│   ├── tests/test_backend.py   # Automated pytest integration & media decode suite
+│   ├── Dockerfile              # Cloud Docker image for Hugging Face Spaces / Render / Koyeb
+│   ├── start.ps1               # Windows launcher with auto port-conflict resolution
+│   ├── BUILD_DONE.md           # Verified media specs & E2E playback proof record
+│   └── requirements.txt
 ├── docs/assets/                # Custom animated SVG banner & block diagrams
 ├── src/
 │   ├── app/                    # Next.js 16 App Router pages (12 routes)
 │   │   ├── dashboard/          # Main studio drop-box & projects home
-│   │   ├── projects/[id]/      # Stream timeline & 10-15 generated clip cards
-│   │   ├── editor/[clipId]/    # Multi-track Pro Clip Studio
+│   │   ├── projects/[id]/      # Stream timeline, search, AI rerank & 10-15 clip cards
+│   │   ├── editor/[clipId]/    # Multi-track Pro Clip Studio & FCPXML/MP4 Export
 │   │   ├── captions/           # Kinetic captions preset studio
 │   │   ├── templates/          # Brand & dual-screen presets
 │   │   ├── calendar/           # Social scheduling queue
@@ -257,6 +289,9 @@ ClipperMotion-AI/
 │   ├── lib/                    # API client, platform parser, presets, StudioProvider
 │   └── types/                  # Strict TypeScript interfaces
 ├── API_CONTRACT.md             # Full backend REST & SSE specification
+├── DEPLOY_FREE.md              # Step-by-step $0 free Vercel + Hugging Face deployment guide
+├── render.yaml                 # Render Blueprint Docker service definition
+├── start-studio.ps1            # 1-command full-stack Windows launcher (:8000 + :3000)
 ├── .env.example                # Safe environment variable template
 └── package.json
 ```
