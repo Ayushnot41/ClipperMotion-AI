@@ -14,8 +14,11 @@ node_modules_old_*/
 
 # backend virtualenvs & python caches (never commit)
 backend/.venv/
+backend/.cache/
 .venv/
 venv/
+.cache/
+.pytest_cache/
 __pycache__/
 *.pyc
 exports/
