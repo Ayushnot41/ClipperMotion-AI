@@ -222,7 +222,7 @@ def platform(url: str) -> str:
 
 
 def downloader() -> list[str]:
-    return [
+    args = [
         sys.executable,
         "-m",
         "yt_dlp",
@@ -230,6 +230,8 @@ def downloader() -> list[str]:
         "--no-playlist",
         "--ffmpeg-location",
         FFMPEG,
+        "--extractor-args",
+        "youtube:player_client=android_vr,tv_embedded,web",
         "--socket-timeout",
         "15",
         "--retries",
@@ -237,6 +239,10 @@ def downloader() -> list[str]:
         "--no-warnings",
         "--no-progress",
     ]
+    cookies_file = os.environ.get("CLIPPER_COOKIES_FILE", "").strip()
+    if cookies_file and Path(cookies_file).is_file():
+        args.extend(["--cookies", cookies_file])
+    return args
 
 
 def _extract_yt_id(url: str) -> str | None:
@@ -293,6 +299,22 @@ def probe_url(url: str) -> dict[str, Any]:
         }
 
 
+def _friendly_download_error(exc: Exception) -> ValueError:
+    raw = str(exc)
+    low = raw.lower()
+    if "sign in to confirm" in low or "not a bot" in low or "cookies-from-browser" in low:
+        return ValueError(
+            "YouTube requested account verification for this link from this IP. "
+            "Upload the video file directly (.mp4/.mov/.mkv/.webm/.mp3/.wav), use a direct video/Twitch/Vimeo URL, "
+            "or set an explicit CLIPPER_COOKIES_FILE in backend/.env."
+        )
+    if "private video" in low or "members-only" in low:
+        return ValueError("This video is private or members-only and cannot be fetched anonymously.")
+    if "video unavailable" in low or "does not exist" in low:
+        return ValueError("This remote video is unavailable or deleted.")
+    return ValueError(raw[:360])
+
+
 def download(url: str, folder: Path, meta: dict[str, Any]) -> Path:
     platform(url)
     if meta.get("liveStatus") == "is_upcoming":
@@ -312,7 +334,10 @@ def download(url: str, folder: Path, meta: dict[str, Any]) -> Path:
     seconds = max(10, int(os.environ.get("CLIPPER_LIVE_SECONDS", "300")))
     if meta.get("liveStatus") == "is_live":
         args.extend(["--downloader", FFMPEG, "--downloader-args", f"ffmpeg_o:-t {seconds}"])
-    raw = command([*args, "--", url], timeout=seconds + 120)
+    try:
+        raw = command([*args, "--", url], timeout=seconds + 120)
+    except Exception as exc:
+        raise _friendly_download_error(exc) from exc
     path = Path(raw.decode(errors="replace").strip().splitlines()[-1]).resolve()
     if path.parent != folder.resolve() or not path.is_file():
         raise ValueError("The media provider returned no usable media.")

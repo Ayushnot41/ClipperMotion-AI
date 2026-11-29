@@ -1,14 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle2, Plus, Sparkles } from "lucide-react";
+import { CheckCircle2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { WorkspaceShell } from "@/components/WorkspaceShell";
 import { CAPTION_PRESETS } from "@/lib/presets";
 import { useStudio } from "@/lib/store";
 import type { AspectRatio, CaptionPresetId, LayoutMode } from "@/types/clipper";
 
 export default function BrandTemplatesPage() {
-  const { templates, addTemplate } = useStudio();
+  const { templates, addTemplate, removeTemplate } = useStudio();
   const [name, setName] = useState("");
   const [captionPresetId, setCaptionPresetId] =
     useState<CaptionPresetId>("mozi");
@@ -168,15 +168,25 @@ export default function BrandTemplatesPage() {
                   {tpl.description}
                 </p>
               </div>
-              <div className="mt-4 flex items-center gap-2 text-[11px] text-white/60">
-                <span
-                  className="h-3 w-3 rounded-full border border-white/20"
-                  style={{ backgroundColor: tpl.highlightColor }}
-                />
-                <span>
-                  Preset: {tpl.captionPresetId.toUpperCase()} • Cam{" "}
-                  {tpl.splitRatioPercent}%
-                </span>
+              <div className="mt-4 flex items-center justify-between gap-2 text-[11px] text-white/60">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-3 w-3 rounded-full border border-white/20"
+                    style={{ backgroundColor: tpl.highlightColor }}
+                  />
+                  <span>
+                    Preset: {tpl.captionPresetId.toUpperCase()} • Cam{" "}
+                    {tpl.splitRatioPercent}%
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeTemplate(tpl.id)}
+                  title="Delete template"
+                  className="cursor-pointer rounded-md p-1 text-white/40 hover:bg-white/10 hover:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
           ))}

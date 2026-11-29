@@ -18,7 +18,7 @@ export default function SocialCalendarPage() {
   const [clipId, setClipId] = useState(allClips[0]?.id ?? "clip-101");
   const [platform, setPlatform] =
     useState<ScheduledPost["platform"]>("youtube_shorts");
-  const [date, setDate] = useState("2026-11-30");
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [time, setTime] = useState("18:00");
   const [caption, setCaption] = useState("");
 

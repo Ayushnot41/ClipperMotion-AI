@@ -13,20 +13,21 @@ import {
   List,
   Loader2,
   Scissors,
+  Search,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
 import { ClipPreviewPlayer } from "@/components/ClipPreviewPlayer";
 import { ScoreBadge } from "@/components/ScoreBadge";
-import { exportClipFree } from "@/lib/clip-api";
+import { exportClipFree, rerankProjectClipsApi, searchProjectMomentsApi } from "@/lib/clip-api";
 import { formatDuration } from "@/lib/platforms";
 import { useStudio } from "@/lib/store";
 import type { Clip } from "@/types/clipper";
 
 export function ProjectDetailsView({ projectId }: { projectId: string }) {
   const router = useRouter();
-  const { projects, updateClip, addScheduledPost } = useStudio();
+  const { projects, updateProject, updateClip, addScheduledPost, backendOnline } = useStudio();
 
   const project = useMemo(
     () => projects.find((p) => p.id === projectId) ?? projects[0],
@@ -37,22 +38,70 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
   const [sortBy, setSortBy] = useState<"virality" | "timeline" | "duration">(
     "virality"
   );
+  const [momentSearch, setMomentSearch] = useState("");
+  const [rerankPrompt, setRerankPrompt] = useState("");
+  const [reranking, setReranking] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [exportedIds, setExportedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [scheduledToast, setScheduledToast] = useState<string | null>(null);
+  const [matchedClipIds, setMatchedClipIds] = useState<Set<string> | null>(null);
 
   const sortedClips = useMemo(() => {
     if (!project) return [];
-    const copy = [...project.clips];
+    const base = matchedClipIds
+      ? project.clips.filter((c) => matchedClipIds.has(c.id))
+      : [...project.clips];
     if (sortBy === "virality") {
-      return copy.sort((a, b) => b.virality.overall - a.virality.overall);
+      return [...base].sort((a, b) => b.virality.overall - a.virality.overall);
     }
     if (sortBy === "timeline") {
-      return copy.sort((a, b) => a.sourceStartSec - b.sourceStartSec);
+      return [...base].sort((a, b) => a.sourceStartSec - b.sourceStartSec);
     }
-    return copy.sort((a, b) => a.durationSec - b.durationSec);
-  }, [project, sortBy]);
+    return [...base].sort((a, b) => a.durationSec - b.durationSec);
+  }, [project, sortBy, matchedClipIds]);
+
+  const handleMomentSearch = async (query: string) => {
+    setMomentSearch(query);
+    if (!project || !query.trim()) {
+      setMatchedClipIds(null);
+      return;
+    }
+    if (backendOnline) {
+      const hits = await searchProjectMomentsApi(project.id, query.trim());
+      if (hits.length > 0) {
+        setMatchedClipIds(new Set(hits.map((h) => h.clipId)));
+        return;
+      }
+    }
+    const q = query.trim().toLowerCase();
+    setMatchedClipIds(
+      new Set(
+        project.clips
+          .filter(
+            (c) =>
+              c.title.toLowerCase().includes(q) ||
+              c.hookText.toLowerCase().includes(q) ||
+              c.transcript.some((w) => w.text.toLowerCase().includes(q))
+          )
+          .map((c) => c.id)
+      )
+    );
+  };
+
+  const handleRerank = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!project || !backendOnline) return;
+    setReranking(true);
+    try {
+      const reranked = await rerankProjectClipsApi(project.id, rerankPrompt.trim());
+      if (reranked && reranked.length > 0) {
+        updateProject(project.id, { clips: reranked, prompt: rerankPrompt.trim() || project.prompt });
+      }
+    } finally {
+      setReranking(false);
+    }
+  };
 
   if (!project) {
     return (
@@ -86,7 +135,7 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
       clipId: clip.id,
       clipTitle: clip.title,
       platform: "youtube_shorts",
-      scheduledDate: "2026-11-29",
+      scheduledDate: new Date().toISOString().slice(0, 10),
       scheduledTime: "18:00",
       status: "scheduled",
       caption: `${clip.hookText} — ${clip.description}`,
@@ -219,6 +268,47 @@ export function ProjectDetailsView({ projectId }: { projectId: string }) {
           })}
         </div>
       </div>
+
+      {/* OpusClip Moment Search & Explainable AI Prompt Rerank */}
+      <div className="grid gap-3 rounded-2xl border border-white/10 bg-[#111114] p-4 md:grid-cols-2">
+        <div className="relative flex items-center">
+          <Search className="ml-3 h-3.5 w-3.5 text-white/45" />
+          <input
+            type="search"
+            value={momentSearch}
+            onChange={(e) => void handleMomentSearch(e.target.value)}
+            placeholder="Search spoken words, hooks, or moments inside clips..."
+            className="h-9 w-full rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 text-xs text-white placeholder:text-white/40 focus:border-violet-400/50 focus:outline-none"
+          />
+        </div>
+        <form onSubmit={handleRerank} className="flex gap-2">
+          <input
+            type="text"
+            value={rerankPrompt}
+            onChange={(e) => setRerankPrompt(e.target.value)}
+            placeholder="Rerank prompt (e.g. funny clutches, strategy tips)"
+            className="h-9 flex-1 rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white placeholder:text-white/40 focus:border-violet-400/50 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={reranking || !backendOnline}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/20 px-3.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 disabled:opacity-50"
+          >
+            {reranking ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            <span>AI Rerank</span>
+          </button>
+        </form>
+      </div>
+
+      {project.shortfallReason && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          {project.shortfallReason}
+        </div>
+      )}
 
       {scheduledToast && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-4 py-2.5 text-xs font-medium text-emerald-200">

@@ -581,7 +581,8 @@ function resolveDownloadUrl(downloadUrl?: string): string | undefined {
 
 export async function exportClipFree(
   clip: Clip,
-  quality: ExportQuality
+  quality: ExportQuality,
+  format: "mp4" | "xml" = "mp4"
 ): Promise<ExportJobStatus> {
   const remote = await tryBackend<ExportJobStatus>(
     `/api/clips/${clip.id}/export`,
@@ -590,7 +591,7 @@ export async function exportClipFree(
       body: JSON.stringify({
         quality,
         aspectRatio: clip.layout.aspectRatio,
-        format: "mp4",
+        format,
         watermark: false,
         captionStyle: clip.captionStyle,
         layout: clip.layout,
@@ -702,4 +703,56 @@ export async function syncCreateAsset(asset: AssetItem) {
     method: "POST",
     body: JSON.stringify(asset),
   });
+}
+
+export async function syncDeleteTemplate(templateId: string) {
+  await tryBackend(`/api/templates/${templateId}`, { method: "DELETE" });
+}
+
+export async function syncDeleteAsset(assetId: string) {
+  await tryBackend(`/api/assets/${assetId}`, { method: "DELETE" });
+}
+
+export async function fetchRemoteProject(projectId: string): Promise<Project | null> {
+  const res = await tryBackend<{ project: Project }>(`/api/projects/${projectId}`);
+  return res?.project ?? null;
+}
+
+export async function retryProjectApi(projectId: string): Promise<Project | null> {
+  const res = await tryBackend<{ project: Project }>(`/api/projects/${projectId}/retry`, {
+    method: "POST",
+  });
+  return res?.project ?? null;
+}
+
+export async function searchProjectMomentsApi(
+  projectId: string,
+  query: string
+): Promise<Array<{ clipId: string; title: string; sourceStartSec: number; matchedTerms: string[] }>> {
+  const res = await tryBackend<{
+    moments: Array<{ clipId: string; title: string; sourceStartSec: number; matchedTerms: string[] }>;
+  }>(`/api/projects/${projectId}/moments?q=${encodeURIComponent(query)}`);
+  return res?.moments ?? [];
+}
+
+export async function rerankProjectClipsApi(
+  projectId: string,
+  prompt: string
+): Promise<Clip[] | null> {
+  const res = await tryBackend<{ clips: Clip[] }>(`/api/projects/${projectId}/rerank`, {
+    method: "POST",
+    body: JSON.stringify({ prompt }),
+  });
+  return res?.clips ?? null;
+}
+
+export async function createClipVariantApi(
+  clipId: string,
+  aspectRatio: "9:16" | "1:1" | "4:5" | "16:9"
+): Promise<Clip | null> {
+  const res = await tryBackend<{ clip: Clip }>(`/api/clips/${clipId}/variants`, {
+    method: "POST",
+    body: JSON.stringify({ aspectRatio }),
+  });
+  return res?.clip ?? null;
 }

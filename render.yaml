@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: clippermotion-ai-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: CLIPPER_LOCAL
+        value: "1"
+      - key: CLIPPER_REQUIRE_AUTH
+        value: "0"
+      - key: CLIPPER_MODEL
+        value: "tiny.en"
+      - key: CLIPPER_ALLOW_VERCEL_PREVIEWS
+        value: "1"

@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { ClipPreviewPlayer } from "@/components/ClipPreviewPlayer";
 import { ScoreBadge } from "@/components/ScoreBadge";
-import { exportClipFree, suggestClipBRoll } from "@/lib/clip-api";
+import { exportClipFree, suggestClipBRoll, createClipVariantApi } from "@/lib/clip-api";
 import { formatDuration } from "@/lib/platforms";
 import { CAPTION_PRESETS } from "@/lib/presets";
 import { useStudio } from "@/lib/store";
@@ -47,7 +47,7 @@ function selectClipContext(
 }
 
 export function ProClipStudio({ clipId }: { clipId: string }) {
-  const { projects, templates, updateClip } = useStudio();
+  const { projects, templates, updateClip, updateProject, backendOnline } = useStudio();
 
   const match = selectClipContext(projects, clipId);
 
@@ -58,7 +58,9 @@ export function ProClipStudio({ clipId }: { clipId: string }) {
   const [exportStatus, setExportStatus] = useState<
     "idle" | "rendering" | "ready"
   >("idle");
+  const [exportFormat, setExportFormat] = useState<"mp4" | "xml">("mp4");
   const [exportUrl, setExportUrl] = useState<string | undefined>(undefined);
+  const [variantMsg, setVariantMsg] = useState<string | null>(null);
   const [brollPrompt, setBrollPrompt] = useState("");
 
   if (!match) {
@@ -78,12 +80,37 @@ export function ProClipStudio({ clipId }: { clipId: string }) {
     updateClip(project.id, clip.id, patch);
   };
 
-  const handleExport = async (quality: ExportQuality) => {
+  const handleExport = async (quality: ExportQuality, fmt: "mp4" | "xml" = "mp4") => {
     patchClip({ exportQuality: quality });
+    setExportFormat(fmt);
     setExportStatus("rendering");
-    const job = await exportClipFree(clip, quality);
+    const job = await exportClipFree(clip, quality, fmt);
     setExportUrl(job.downloadUrl);
     setExportStatus("ready");
+  };
+
+  const handleCreateVariant = async (ratio: AspectRatio) => {
+    if (backendOnline) {
+      const created = await createClipVariantApi(clip.id, ratio);
+      if (created) {
+        updateProject(project.id, { clips: [...project.clips, created] });
+        setVariantMsg(`Added ${ratio} edit variant to project!`);
+        setTimeout(() => setVariantMsg(null), 2500);
+        return;
+      }
+    }
+    const nextIndex = project.clips.length + 1;
+    const localVariant = {
+      ...clip,
+      id: `${clip.id}-v${nextIndex}`,
+      index: nextIndex,
+      title: `${clip.title} (${ratio} Variant)`,
+      layout: { ...clip.layout, aspectRatio: ratio },
+      watermark: false as const,
+    };
+    updateProject(project.id, { clips: [...project.clips, localVariant] });
+    setVariantMsg(`Added ${ratio} edit variant to project!`);
+    setTimeout(() => setVariantMsg(null), 2500);
   };
 
   const tabs: Array<{
@@ -429,6 +456,46 @@ export function ProClipStudio({ clipId }: { clipId: string }) {
                     className="accent-cyan-400"
                   />
                 </label>
+
+                <label className="flex cursor-pointer items-center justify-between">
+                  <span>Protect Gameplay Bottom HUD Region</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(clip.layout.protectedRegion)}
+                    onChange={(e) =>
+                      patchClip({
+                        layout: {
+                          ...clip.layout,
+                          protectedRegion: e.target.checked
+                            ? { yPercent: 68, heightPercent: 26 }
+                            : undefined,
+                        },
+                      })
+                    }
+                    className="accent-emerald-400"
+                  />
+                </label>
+
+                <div className="border-t border-white/10 pt-2.5">
+                  <div className="mb-1.5 text-[11px] font-semibold text-white/70">
+                    1-Click Multi-Ratio Edit Variants
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["9:16", "1:1", "4:5", "16:9"] as AspectRatio[]).map((ar) => (
+                      <button
+                        key={ar}
+                        type="button"
+                        onClick={() => void handleCreateVariant(ar)}
+                        className="cursor-pointer rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white/80 hover:border-violet-400/50 hover:text-white"
+                      >
+                        + {ar} Variant
+                      </button>
+                    ))}
+                  </div>
+                  {variantMsg && (
+                    <p className="mt-1.5 text-[11px] text-emerald-300">{variantMsg}</p>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -778,46 +845,74 @@ export function ProClipStudio({ clipId }: { clipId: string }) {
             <div className="mt-4 grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => handleExport("1080p")}
+                onClick={() => void handleExport("1080p", "mp4")}
                 className="cursor-pointer rounded-xl border border-white/15 bg-white/[0.05] p-3 text-left hover:border-white"
               >
                 <div className="text-sm font-bold text-white">1080p Full HD</div>
                 <div className="text-[11px] text-emerald-300">
-                  1080×1920 • Free
+                  {clip.layout.aspectRatio === "16:9"
+                    ? "1920×1080"
+                    : clip.layout.aspectRatio === "1:1"
+                      ? "1080×1080"
+                      : clip.layout.aspectRatio === "4:5"
+                        ? "1080×1350"
+                        : "1080×1920"}{" "}
+                  • Free
                 </div>
               </button>
               <button
                 type="button"
-                onClick={() => handleExport("2k")}
+                onClick={() => void handleExport("2k", "mp4")}
                 className="cursor-pointer rounded-xl border border-emerald-400/40 bg-emerald-500/15 p-3 text-left hover:border-emerald-300"
               >
                 <div className="text-sm font-bold text-white">2K QHD</div>
                 <div className="text-[11px] text-emerald-300">
-                  1440×2560 • Free
+                  {clip.layout.aspectRatio === "16:9"
+                    ? "2560×1440"
+                    : clip.layout.aspectRatio === "1:1"
+                      ? "1440×1440"
+                      : clip.layout.aspectRatio === "4:5"
+                        ? "1440×1800"
+                        : "1440×2560"}{" "}
+                  • Free
                 </div>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => void handleExport(clip.exportQuality, "xml")}
+              className="mt-2.5 flex w-full cursor-pointer items-center justify-between rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-left text-xs font-semibold text-white hover:border-violet-400/60"
+            >
+              <span>Export Premiere / Final Cut XML (.fcpxml)</span>
+              <span className="text-violet-300">Timeline</span>
+            </button>
 
             {exportStatus === "rendering" && (
               <div className="mt-4 flex items-center gap-2 text-xs text-violet-300">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>
-                  Rendering high-bitrate MP4 with burned-in captions...
+                  {exportFormat === "xml"
+                    ? "Generating FCPXML v1.9 timeline..."
+                    : "Rendering high-bitrate MP4 with burned-in captions..."}
                 </span>
               </div>
             )}
 
             {exportStatus === "ready" && (
               <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/15 p-3 text-xs text-emerald-200">
-                Ready! Exported in {clip.exportQuality.toUpperCase()} with 0
-                watermark.
+                Ready! Exported{" "}
+                {exportFormat === "xml"
+                  ? "Premiere / FCPXML timeline"
+                  : `${clip.exportQuality.toUpperCase()} MP4`}{" "}
+                with 0 watermark.
                 {exportUrl && (
                   <a
                     href={exportUrl}
                     download
                     className="mt-2 block font-semibold underline"
                   >
-                    Click to download MP4
+                    Click to download {exportFormat === "xml" ? "FCPXML" : "MP4"}
                   </a>
                 )}
               </div>

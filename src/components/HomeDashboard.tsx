@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowRight,
   Captions,
   CheckCircle2,
@@ -18,16 +19,20 @@ import {
   Loader2,
   Mic,
   MonitorPlay,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Upload,
   Wand2,
+  X,
   Zap,
 } from "lucide-react";
 import {
   API_BASE,
   createClippingProject,
+  fetchRemoteProject,
   probeSourceUrl,
+  retryProjectApi,
   uploadLocalVideo,
   type ProbeResult,
 } from "@/lib/clip-api";
@@ -224,9 +229,24 @@ export function HomeDashboard() {
       setActiveJobId(project.id);
 
       if (isRemote) {
-        // Subscribe to real backend SSE progress stream when Codex backend is active
+        const pollUntilDone = async () => {
+          for (let attempt = 0; attempt < 240; attempt++) {
+            await new Promise((r) => setTimeout(r, 2000));
+            const fresh = await fetchRemoteProject(project.id);
+            if (!fresh) continue;
+            updateProject(project.id, fresh);
+            if (fresh.status === "completed") {
+              router.push(`/projects/${project.id}`);
+              return;
+            }
+            if (fresh.status === "failed") return;
+          }
+        };
+
+        // Subscribe to real backend SSE progress stream with automatic polling fallback
         try {
           const es = new EventSource(`${API_BASE}/api/projects/${project.id}/events`);
+          let terminal = false;
           es.onmessage = (evt) => {
             try {
               const data = JSON.parse(evt.data) as {
@@ -245,8 +265,12 @@ export function HomeDashboard() {
                 });
               }
               if (data.stage === "completed") {
+                terminal = true;
                 es.close();
                 router.push(`/projects/${project.id}`);
+              } else if (data.stage === "failed") {
+                terminal = true;
+                es.close();
               }
             } catch {
               // ignore malformed SSE chunk
@@ -254,9 +278,10 @@ export function HomeDashboard() {
           };
           es.onerror = () => {
             es.close();
+            if (!terminal) void pollUntilDone();
           };
         } catch {
-          runSimulatedPipeline(project.id);
+          void pollUntilDone();
         }
       } else {
         runSimulatedPipeline(project.id);
@@ -331,14 +356,14 @@ export function HomeDashboard() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="video/mp4,video/quicktime,video/x-matroska,video/webm"
+                  accept="video/mp4,video/quicktime,video/x-matroska,video/webm,audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a,.mkv,.mov,.mp4,.webm"
                   className="hidden"
                   onChange={(e) => handleFileChange(e.target.files)}
                 />
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Upload MP4 / MOV / MKV / WebM"
+                  title="Upload MP4 / MOV / MKV / WebM / MP3 / WAV"
                   className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/12"
                 >
                   <Upload className="h-4 w-4" />
@@ -706,31 +731,89 @@ export function HomeDashboard() {
           )}
         </section>
 
-        {/* Live Processing Pipeline Status Banner */}
+        {/* Live Processing & Recovery Banner */}
         {activeProject && activeProject.status !== "completed" && (
-          <section className="mx-auto max-w-3xl rounded-2xl border border-violet-500/35 bg-[#151321] p-5 shadow-xl">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <Loader2 className="h-5 w-5 animate-spin text-violet-400" />
+          <section
+            className={`mx-auto max-w-3xl rounded-2xl border p-5 shadow-xl ${
+              activeProject.status === "failed"
+                ? "border-rose-500/40 bg-[#1d1216]"
+                : "border-violet-500/35 bg-[#151321]"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                {activeProject.status === "failed" ? (
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+                ) : (
+                  <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-violet-400" />
+                )}
                 <div>
                   <h2 className="text-sm font-semibold text-white">
                     {activeProject.title}
                   </h2>
-                  <p className="text-xs text-violet-200/80">
+                  <p
+                    className={`mt-0.5 text-xs leading-5 ${
+                      activeProject.status === "failed"
+                        ? "text-rose-200/90"
+                        : "text-violet-200/80"
+                    }`}
+                  >
                     {activeProject.statusMessage}
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-sm font-bold text-white">
-                {activeProject.progressPercent}%
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm font-bold text-white">
+                  {activeProject.progressPercent}%
+                </span>
+                {activeProject.status === "failed" && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveJobId(null)}
+                    title="Dismiss"
+                    className="cursor-pointer rounded-md p-1 text-white/50 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-emerald-400 transition-all duration-500"
-                style={{ width: `${activeProject.progressPercent}%` }}
-              />
-            </div>
+
+            {activeProject.status === "failed" ? (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-zinc-200"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Upload Video File Instead</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    updateProject(activeProject.id, {
+                      status: "fetching",
+                      progressPercent: 5,
+                      statusMessage: "Retrying from saved checkpoints...",
+                    });
+                    const retried = await retryProjectApi(activeProject.id);
+                    if (retried) updateProject(activeProject.id, retried);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Retry</span>
+                </button>
+              </div>
+            ) : (
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-emerald-400 transition-all duration-500"
+                  style={{ width: `${activeProject.progressPercent}%` }}
+                />
+              </div>
+            )}
           </section>
         )}
 

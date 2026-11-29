@@ -1,0 +1,8 @@
+.venv/
+.cache/
+data/
+storage/
+tmp/
+__pycache__/
+*.pyc
+*.sqlite*

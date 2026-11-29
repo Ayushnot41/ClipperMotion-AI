@@ -93,6 +93,10 @@ export interface LayoutConfig {
   splitRatioPercent: number;
   camBox: DualScreenCamBox;
   safeZoneOverlay: boolean;
+  protectedRegion?: {
+    yPercent: number;
+    heightPercent: number;
+  };
 }
 
 export interface BRollSegment {
@@ -164,6 +168,13 @@ export type ProjectStatus =
   | "completed"
   | "failed";
 
+export interface CreatorMarker {
+  id: string;
+  timestampSec: number;
+  label: string;
+  createdAt?: string;
+}
+
 export interface Project {
   id: string;
   title: string;
@@ -175,6 +186,8 @@ export interface Project {
   status: ProjectStatus;
   progressPercent: number;
   statusMessage: string;
+  shortfallReason?: string;
+  markers?: CreatorMarker[];
   aiModel: AIModelMode;
   prompt: string;
   aspectRatio: AspectRatio;

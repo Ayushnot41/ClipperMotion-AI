@@ -22,8 +22,26 @@ ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
-if os.getenv("CLIPPER_FRONTEND_ORIGIN"):
-    ORIGINS.append(os.environ["CLIPPER_FRONTEND_ORIGIN"].strip())
+for env_key in ("CLIPPER_FRONTEND_ORIGIN", "CLIPPER_FRONTEND_ORIGINS"):
+    raw_origins = os.getenv(env_key, "")
+    for item in raw_origins.split(","):
+        cleaned = item.strip().rstrip("/")
+        if cleaned and cleaned not in ORIGINS:
+            ORIGINS.append(cleaned)
+
+ALLOW_VERCEL_REGEX = (
+    r"https://.*\.vercel\.app"
+    if os.getenv("CLIPPER_ALLOW_VERCEL_PREVIEWS", "1") == "1"
+    else None
+)
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.getenv(
+        "CLIPPER_ALLOWED_HOSTS",
+        "localhost,127.0.0.1,[::1],testserver,*.hf.space,*.onrender.com,*.koyeb.app,*",
+    ).split(",")
+    if h.strip()
+]
 
 
 @asynccontextmanager
@@ -38,13 +56,14 @@ app = FastAPI(title="ClipperMotion AI Backend", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ORIGINS,
+    allow_origin_regex=ALLOW_VERCEL_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 app.add_middleware(
     TrustedHostMiddleware,
-    allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"],
+    allowed_hosts=ALLOWED_HOSTS,
 )
 app.include_router(auth.router)
 
@@ -71,19 +90,42 @@ def own(kind: str, key: str, user: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def public(row: dict[str, Any]) -> dict[str, Any]:
-    return {
+def public(row: dict[str, Any], base_url: str | None = None) -> dict[str, Any]:
+    cleaned = {
         k: v
         for k, v in row.items()
         if k not in ("owner", "settings", "snapshot", "path")
     }
+    if base_url and base_url != "http://localhost:8000":
+        for url_key in ("thumbnailUrl", "videoUrl", "downloadUrl"):
+            val = cleaned.get(url_key)
+            if isinstance(val, str) and val.startswith("http://localhost:8000"):
+                cleaned[url_key] = base_url + val.removeprefix("http://localhost:8000")
+        if isinstance(cleaned.get("clips"), list):
+            cleaned["clips"] = [public(c, base_url) for c in cleaned["clips"]]
+    return cleaned
 
 
-def _filtered_records(kind: str, user: dict[str, Any]) -> list[dict[str, Any]]:
+def _request_base_url(req: Request | None) -> str | None:
+    env_pub = os.getenv("CLIPPER_PUBLIC_URL", "").strip().rstrip("/")
+    if env_pub and env_pub != "http://localhost:8000":
+        return env_pub
+    if req is None:
+        return None
+    proto = req.headers.get("x-forwarded-proto") or req.url.scheme
+    host = req.headers.get("x-forwarded-host") or req.headers.get("host")
+    if host and "testserver" not in host:
+        return f"{proto}://{host}".rstrip("/")
+    return None
+
+
+def _filtered_records(
+    kind: str, user: dict[str, Any], base_url: str | None = None
+) -> list[dict[str, Any]]:
     rows = records(kind)
     if _is_loopback_studio_user(user["id"]):
-        return [public(r) for r in rows]
-    return [public(r) for r in rows if r.get("owner") == user["id"]]
+        return [public(r, base_url) for r in rows]
+    return [public(r, base_url) for r in rows if r.get("owner") == user["id"]]
 
 
 @app.get("/health")
@@ -152,6 +194,7 @@ def upload(file: UploadFile, user=User):
 @app.post("/api/projects")
 def create(
     settings: Settings,
+    req: Request,
     user=User,
     idempotency_key: str | None = Header(None),
 ):
@@ -163,13 +206,14 @@ def create(
     else:
         media.platform(settings.sourceUrl)
 
+    base_url = _request_base_url(req)
     with engine.gate:
         key = auth.digest(f"{user['id']}:{idempotency_key}") if idempotency_key else uid()
         existing = read("project", key)
         if existing:
             if existing.get("settings") != data:
                 raise HTTPException(409, "Idempotency key was already used with different settings.")
-            return {"project": public(existing)}
+            return {"project": public(existing, base_url)}
 
         row = {
             **data,
@@ -189,22 +233,23 @@ def create(
         }
         put("project", key, row)
         engine.submit("project", key)
-    return {"project": public(row)}
+    return {"project": public(row, _request_base_url(req))}
 
 
 @app.get("/api/projects")
-def list_projects(user=User):
-    return {"projects": _filtered_records("project", user)}
+def list_projects(req: Request, user=User):
+    return {"projects": _filtered_records("project", user, _request_base_url(req))}
 
 
 @app.get("/api/projects/{pid}")
-def get_project(pid: str, user=User):
-    return {"project": public(own("project", pid, user))}
+def get_project(pid: str, req: Request, user=User):
+    return {"project": public(own("project", pid, user), _request_base_url(req))}
 
 
 @app.get("/api/projects/{pid}/events")
-def project_events(pid: str, user=User):
+def project_events(pid: str, req: Request, user=User):
     own("project", pid, user)
+    base_url = _request_base_url(req)
 
     async def stream():
         previous = None
@@ -217,7 +262,7 @@ def project_events(pid: str, user=User):
                     "stage": row["status"],
                     "progress": row["progressPercent"],
                     "message": row["statusMessage"],
-                    "project": public(row),
+                    "project": public(row, base_url),
                 }
             )
             if payload != previous:
@@ -237,13 +282,13 @@ def project_events(pid: str, user=User):
 
 
 @app.post("/api/projects/{pid}/retry")
-def retry_project(pid: str, user=User):
+def retry_project(pid: str, req: Request, user=User):
     with engine.gate:
         row = own("project", pid, user)
         if row["status"] == "failed":
             engine.project_stage(pid, "fetching", 5, "Retrying from saved checkpoints")
             engine.submit("project", pid)
-    return get_project(pid, user)
+    return get_project(pid, req, user)
 
 
 @app.get("/api/projects/{pid}/moments")
@@ -261,7 +306,7 @@ def add_creator_marker(pid: str, marker: MarkerInput, user=User):
 
 
 @app.post("/api/projects/{pid}/rerank")
-def rerank_project_highlights(pid: str, body: RerankInput, user=User):
+def rerank_project_highlights(pid: str, req: Request, body: RerankInput, user=User):
     own("project", pid, user)
     clips = engine.rerank_project(
         pid,
@@ -273,7 +318,8 @@ def rerank_project_highlights(pid: str, body: RerankInput, user=User):
             "keywordWeight": body.keywordWeight,
         },
     )
-    return {"clips": clips}
+    base_url = _request_base_url(req)
+    return {"clips": [public(c, base_url) for c in clips]}
 
 
 @app.delete("/api/projects/{pid}")
@@ -319,9 +365,10 @@ def find_clip(cid: str, user: dict[str, Any]) -> tuple[dict[str, Any], dict[str,
 
 
 @app.get("/api/clips/{cid}")
-def get_clip(cid: str, user=User):
+def get_clip(cid: str, req: Request, user=User):
     p, c = find_clip(cid, user)
-    return {"project": public(p), "clip": c}
+    base_url = _request_base_url(req)
+    return {"project": public(p, base_url), "clip": public(c, base_url)}
 
 
 @app.get("/api/clips/{cid}/thumbnail")
@@ -350,7 +397,7 @@ def clip_stream(cid: str, user=User):
 
 
 @app.patch("/api/clips/{cid}")
-def patch_clip(cid: str, patch: Edit, user=User):
+def patch_clip(cid: str, patch: Edit, req: Request, user=User):
     p, _ = find_clip(cid, user)
     if p["status"] not in ("completed", "failed"):
         raise HTTPException(409, "Project is still rendering.")
@@ -369,11 +416,11 @@ def patch_clip(cid: str, patch: Edit, user=User):
                 return
 
     modify("project", p["id"], apply)
-    return {"clip": find_clip(cid, user)[1]}
+    return {"clip": public(find_clip(cid, user)[1], _request_base_url(req))}
 
 
 @app.post("/api/clips/{cid}/variants")
-def create_clip_variant(cid: str, body: dict[str, Any], user=User):
+def create_clip_variant(cid: str, body: dict[str, Any], req: Request, user=User):
     p, c = find_clip(cid, user)
     ratio = str(body.get("aspectRatio") or ("1:1" if c["layout"]["aspectRatio"] == "9:16" else "9:16"))
     mode = str(body.get("layoutMode") or c["layout"]["mode"])
@@ -392,11 +439,11 @@ def create_clip_variant(cid: str, body: dict[str, Any], user=User):
     variant.pop("videoUrl", None)
     variant.pop("downloadUrl", None)
     modify("project", p["id"], lambda row: row["clips"].append(variant))
-    return {"clip": variant}
+    return {"clip": public(variant, _request_base_url(req))}
 
 
 @app.post("/api/clips/{cid}/export")
-def queue_export(cid: str, body: Export, user=User):
+def queue_export(cid: str, body: Export, req: Request, user=User):
     with engine.gate:
         p, c = find_clip(cid, user)
         try:
@@ -406,12 +453,12 @@ def queue_export(cid: str, body: Export, user=User):
         j = engine.job_for(snapshot, user["id"], body.quality, body.aspectRatio, body.format)
         if j["status"] != "ready" or not j.get("path") or not Path(j["path"]).is_file():
             engine.submit("export", j["jobId"])
-        return public(j)
+        return public(j, _request_base_url(req))
 
 
 @app.get("/api/exports/{jid}")
-def export_status(jid: str, user=User):
-    return public(own("export", jid, user))
+def export_status(jid: str, req: Request, user=User):
+    return public(own("export", jid, user), _request_base_url(req))
 
 
 @app.get("/api/exports/{jid}/download")

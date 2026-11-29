@@ -7,8 +7,10 @@ import {
   syncCreateAsset,
   syncCreateCalendarPost,
   syncCreateTemplate,
+  syncDeleteAsset,
   syncDeleteCalendarPost,
   syncDeleteProject,
+  syncDeleteTemplate,
   syncPatchClip,
 } from "@/lib/clip-api";
 import {
@@ -39,11 +41,13 @@ interface StudioContextValue {
   updateClip: (projectId: string, clipId: string, patch: Partial<Clip>) => void;
   templates: BrandTemplate[];
   addTemplate: (template: BrandTemplate) => void;
+  removeTemplate: (id: string) => void;
   scheduledPosts: ScheduledPost[];
   addScheduledPost: (post: ScheduledPost) => void;
   removeScheduledPost: (id: string) => void;
   assets: AssetItem[];
   addAsset: (asset: AssetItem) => void;
+  removeAsset: (id: string) => void;
   backendOnline: boolean;
 }
 
@@ -203,6 +207,11 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     if (backendOnline) void syncCreateTemplate(template);
   };
 
+  const removeTemplate = (id: string) => {
+    setTemplates((prev) => prev.filter((t) => t.id !== id));
+    if (backendOnline) void syncDeleteTemplate(id);
+  };
+
   const addScheduledPost = (post: ScheduledPost) => {
     setScheduledPosts((prev) => [post, ...prev]);
     if (backendOnline) void syncCreateCalendarPost(post);
@@ -216,6 +225,11 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const addAsset = (asset: AssetItem) => {
     setAssets((prev) => [asset, ...prev]);
     if (backendOnline) void syncCreateAsset(asset);
+  };
+
+  const removeAsset = (id: string) => {
+    setAssets((prev) => prev.filter((a) => a.id !== id));
+    if (backendOnline) void syncDeleteAsset(id);
   };
 
   return (
@@ -233,11 +247,13 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         updateClip,
         templates,
         addTemplate,
+        removeTemplate,
         scheduledPosts,
         addScheduledPost,
         removeScheduledPost,
         assets,
         addAsset,
+        removeAsset,
         backendOnline,
       }}
     >

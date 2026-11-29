@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Film, Layers, Music, Sparkles, Upload, Video } from "lucide-react";
+import { Film, Layers, Music, Sparkles, Trash2, Upload, Video } from "lucide-react";
 import { WorkspaceShell } from "@/components/WorkspaceShell";
 import { useStudio } from "@/lib/store";
 import type { AssetItem } from "@/types/clipper";
 
 export default function AssetLibraryPage() {
-  const { assets, addAsset } = useStudio();
+  const { assets, addAsset, removeAsset } = useStudio();
   const [filterKind, setFilterKind] = useState<"all" | AssetItem["kind"]>("all");
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -99,13 +99,23 @@ export default function AssetLibraryPage() {
                 >
                   <Icon className="h-9 w-9 text-white/80" />
                 </div>
-                <div className="p-4">
-                  <div className="truncate text-sm font-semibold text-white">
-                    {item.name}
+                <div className="flex items-start justify-between gap-2 p-4">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-white">
+                      {item.name}
+                    </div>
+                    <div className="mt-1 text-xs text-white/55">
+                      {item.durationOrSize} • {item.source}
+                    </div>
                   </div>
-                  <div className="mt-1 text-xs text-white/55">
-                    {item.durationOrSize} • {item.source}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeAsset(item.id)}
+                    title="Delete asset"
+                    className="cursor-pointer rounded-md p-1 text-white/40 hover:bg-white/10 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             );
