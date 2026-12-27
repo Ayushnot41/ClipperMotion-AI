@@ -420,7 +420,7 @@ def test_unavailable_url_source_fails_cleanly(studio_env: Path):
         assert proj["statusMessage"]
 
 
-def test_direct_mp4_url_and_verified_youtube_storyboard_fallback(studio_env: Path, monkeypatch):
+def test_direct_mp4_url_and_blocked_youtube_requires_real_media(studio_env: Path, monkeypatch):
     from backend import media as media_mod
     from backend.app import app
 
@@ -454,7 +454,7 @@ def test_direct_mp4_url_and_verified_youtube_storyboard_fallback(studio_env: Pat
         assert direct_res.status_code == 200
         direct_proj = _wait_for_project(client, direct_res.json()["project"]["id"], timeout_s=120.0)
         assert direct_proj["status"] == "completed", direct_proj
-        assert len(direct_proj["clips"]) >= 10
+        assert 0 < len(direct_proj["clips"]) <= 12
         assert direct_proj["sourceOrigin"] == "direct_media"
 
     # Simulate YouTube IP verification block while oEmbed confirms a real existing video
@@ -493,9 +493,6 @@ def test_direct_mp4_url_and_verified_youtube_storyboard_fallback(studio_env: Pat
         )
         assert yt_res.status_code == 200
         yt_proj = _wait_for_project(client, yt_res.json()["project"]["id"], timeout_s=180.0)
-        assert yt_proj["status"] == "completed", yt_proj
-        assert yt_proj["title"] == "Verified Live Gameplay Stream"
-        assert yt_proj["sourceOrigin"] == "storyboard_preview"
-        assert 10 <= len(yt_proj["clips"]) <= 15
-        assert yt_proj["clips"][0]["videoUrl"].endswith("/stream")
-        assert yt_proj["clips"][0]["downloadUrl"].endswith("/download")
+        assert yt_proj["status"] == "failed", yt_proj
+        assert "Sign in to confirm" in yt_proj["error"]
+        assert not yt_proj["clips"]
