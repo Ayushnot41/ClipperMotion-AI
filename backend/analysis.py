@@ -1,6 +1,7 @@
 """Speech transcription, signal measurement, highlight ranking & moment search."""
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 import math
 import os
 import re
@@ -209,7 +210,7 @@ def rank(
     m_arr = np.asarray(motion, dtype=float)
     e_arr = np.asarray(energy, dtype=float)
     if not len(m_arr):
-        m_arr = np.ones(max(1, math.ceil(span)), dtype=float) * 0.1
+        m_arr = np.zeros(max(1, math.ceil(span)), dtype=float)
     if not len(e_arr):
         e_arr = np.zeros_like(m_arr)
 
@@ -219,7 +220,10 @@ def rank(
     activity = (0.52 * m_norm + 0.48 * e_norm) if has_audio_signal else m_norm
 
     marker_times = [float(mk["timestampSec"]) for mk in (markers or []) if start <= float(mk.get("timestampSec", -1)) <= end]
+    words = sorted(words, key=lambda word: float(word['startSec']))
+    word_starts = [float(word['startSec']) for word in words]
     groups = sentences(words)
+    group_starts = [float(group[0]['startSec']) for group in groups]
     windows: list[tuple[float, float]] = []
 
     # 1. Creator markers become priority candidate anchors
@@ -232,7 +236,8 @@ def rank(
     # 2. Sentence-boundary speech windows
     for i, group in enumerate(groups):
         a, b = float(group[0]["startSec"]), float(group[-1]["endSec"])
-        for subsequent in groups[i + 1 :]:
+        for group_index in range(i + 1, len(groups)):
+            subsequent = groups[group_index]
             following = float(subsequent[-1]["endSec"])
             if (
                 b - a >= target * 0.67
@@ -249,21 +254,9 @@ def rank(
         b = min(end, a + target)
         if b - a < min(1.5, span):
             continue
-        if not any(float(g[0]["startSec"]) < b and float(g[-1]["endSec"]) > a for g in groups):
+        previous_group = bisect_left(group_starts, b) - 1
+        if previous_group < 0 or float(groups[previous_group][-1]["endSec"]) <= a:
             windows.append((a, b))
-
-    # 4. Uniform temporal sweeps so long streams/videos reliably yield 10-15 distinct windows
-    if span >= 30.0:
-        max_slices = min(target_count * 2, max(1, int(span // max(3.0, min(target, 10.0)))))
-        step = span / max_slices
-        w_len = min(target, max(3.0, step * 0.92))
-        for k in range(max_slices):
-            a = start + k * step
-            b = min(end, a + w_len)
-            if b - a >= 2.0:
-                windows.append((a, b))
-    elif not windows:
-        windows.append((start, end))
 
     w_cfg = weights or {}
     w_speech = float(w_cfg.get("speechWeight", 0.35))
@@ -272,11 +265,23 @@ def rank(
     w_kw = float(w_cfg.get("keywordWeight", 0.15))
     terms = set(re.findall(r"\w+", str(settings.get("prompt", "")).lower()))
 
+    sponsor_pattern = re.compile(
+        r"\b(?:sponsored by|use (?:my |our )?(?:promo|discount) code|"
+        r"this (?:stream|video) is sponsored|back after (?:this|the) break)\b", re.I
+    )
+    excluded = [
+        (float(group[0]["startSec"]), float(group[-1]["endSec"]))
+        for group in groups if sponsor_pattern.search(" ".join(w["text"] for w in group))
+    ]
     candidates = []
-    for a, b in windows:
+    for a, b in dict.fromkeys(windows):
+        if any(a < stop and start_ad < b for start_ad, stop in excluded):
+            continue
         if b <= a or (b - a < min(1.5, span)):
             continue
-        spoken = [w for w in words if float(w["startSec"]) >= a - 0.05 and float(w["endSec"]) <= b + 0.05]
+        first_word = bisect_left(word_starts, a - 0.05)
+        last_word = bisect_right(word_starts, b + 0.05)
+        spoken = [w for w in words[first_word:last_word] if float(w["endSec"]) <= b + 0.05]
         vocab = set(re.findall(r"\w+", " ".join(w["text"] for w in spoken).lower()))
         i0 = max(0, min(len(activity) - 1, int(a - start)))
         i1 = max(i0 + 1, min(len(activity), math.ceil(b - start)))
@@ -292,6 +297,11 @@ def rank(
         marker_boost = 0.2 if any(a - 1.0 <= mt <= b + 1.0 for mt in marker_times) else 0.0
         kw_score = min(1.0, len(terms & vocab) / max(1, len(terms))) if terms else 0.0
         speech_score = 1.0 if len(spoken) >= 3 else (0.5 if spoken else 0.0)
+
+        # A quiet speaker can qualify by speech; silent gameplay needs sustained visual change.
+        active_seconds = np.count_nonzero(m_arr[i0:i1] >= 0.025)
+        if not marker_boost and len(spoken) < 3 and active_seconds < min(2, i1 - i0):
+            continue
 
         raw_score = (
             w_speech * (0.6 * speech_score + 0.4 * min(1.0, hook_energy + hook_boost))
@@ -331,49 +341,6 @@ def rank(
         selected.append(item)
         if len(selected) == target_count:
             break
-
-    # Fill open contiguous gaps on eligible sources (>=45s) so 10-15 disjoint highlights are delivered reliably
-    min_gap = 4.0 if span >= 45.0 else 9999.0
-    while len(selected) < target_count:
-        ordered = sorted(selected, key=lambda x: x[1])
-        gaps: list[tuple[float, float]] = []
-        cur = float(start)
-        for item in ordered:
-            if item[1] - cur >= min_gap:
-                gaps.append((cur, float(item[1])))
-            cur = max(cur, float(item[2]))
-        if float(end) - cur >= min_gap:
-            gaps.append((cur, float(end)))
-        if not gaps:
-            break
-        ga, gb = max(gaps, key=lambda g: g[1] - g[0])
-        seg_dur = min(target, gb - ga)
-        if seg_dur < min_gap:
-            break
-        sa = round(ga, 3)
-        sb = round(ga + seg_dur, 3)
-        spoken = [w for w in words if float(w["startSec"]) >= sa - 0.05 and float(w["endSec"]) <= sb + 0.05]
-        vocab = set(re.findall(r"\w+", " ".join(w["text"] for w in spoken).lower()))
-        i0 = max(0, min(len(activity) - 1, int(sa - start)))
-        i1 = max(i0 + 1, min(len(activity), math.ceil(sb - start)))
-        peak_m = float(np.max(m_norm[i0:i1]))
-        peak_e = float(np.max(e_norm[i0:i1]))
-        norm_score = min(0.95, max(0.58, 0.62 + 0.3 * max(peak_m, peak_e)))
-        breakdown = {
-            "overall": round(99 * norm_score),
-            "hook": min(99, round(99 * (0.65 + 0.3 * peak_m))),
-            "flow": min(99, round(99 * (0.85 if len(spoken) >= 3 else 0.72))),
-            "engagement": min(99, round(99 * (0.64 + 0.32 * max(peak_m, peak_e)))),
-            "trendFit": 76,
-            "signals": {
-                "motionPeak": round(peak_m, 3),
-                "audioPeak": round(peak_e, 3),
-                "wordCount": len(spoken),
-                "keywordHits": [],
-                "markerBoosted": False,
-            },
-        }
-        selected.append((norm_score, sa, sb, spoken, vocab, breakdown))
 
     selected.sort(key=lambda x: x[1])
     return selected

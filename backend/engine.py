@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -72,6 +71,8 @@ def source(pid: str) -> Path:
     entry = read("source", pid)
     if not entry:
         raise ValueError("Source media is unavailable.")
+    if entry.get("info", {}).get("sourceOrigin") == "storyboard_preview":
+        raise ValueError("This older project contains a storyboard. Import the original video to generate highlights.")
     p = Path(entry["path"])
     if not p.is_file():
         raise ValueError("Source media file is missing from storage.")
@@ -369,44 +370,6 @@ def process(pid: str) -> None:
             hb_thread.start()
             try:
                 src = media.download(settings["sourceUrl"], dest, info)
-            except media.YouTubeVerificationBlockedError:
-                oembed_verified = bool(info.get("oembedVerified"))
-                if not oembed_verified and str(info.get("platform", "")).startswith("youtube"):
-                    oembed = media.fetch_youtube_oembed(settings["sourceUrl"])
-                    if oembed:
-                        oembed_verified = True
-                        info.update(
-                            title=str(oembed.get("title") or info.get("title") or "YouTube Video"),
-                            channel=str(oembed.get("author_name") or info.get("channel") or "Creator"),
-                            thumbnailUrl=str(oembed.get("thumbnail_url") or info.get("thumbnailUrl") or ""),
-                            oembedVerified=True,
-                        )
-                allow_fallback = os.environ.get("CLIPPER_ALLOW_STORYBOARD_FALLBACK", "1") == "1"
-                if oembed_verified and allow_fallback:
-                    project_stage(
-                        pid,
-                        "fetching",
-                        12,
-                        "Verified stream metadata; building interactive 720p storyboard source",
-                        title=settings.get("title") or info.get("title"),
-                        channelName=info.get("channel"),
-                        platform=info.get("platform"),
-                        sourceOrigin="storyboard_preview",
-                    )
-                    src = media.build_storyboard_source(
-                        dest,
-                        info,
-                        prompt=str(settings.get("prompt") or ""),
-                        duration_sec=150.0,
-                    )
-                    info["sourceOrigin"] = "storyboard_preview"
-                    info["previewNotice"] = (
-                        "YouTube requested account verification from this IP; generated editable & exportable "
-                        "storyboard reels from verified stream metadata (attach cookies.txt in Settings or upload raw MP4 "
-                        "for original camera frames)."
-                    )
-                else:
-                    raise
             finally:
                 hb_stop.set()
                 hb_thread.join(timeout=1.0)
@@ -415,7 +378,7 @@ def process(pid: str) -> None:
 
     entry = read("source", pid)
     assert entry is not None
-    src = Path(entry["path"])
+    src = source(pid)
     if entry["info"].get("windowSliced"):
         a = 0.0
         b = float(entry["durationSec"])

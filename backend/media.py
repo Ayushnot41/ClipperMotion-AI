@@ -433,12 +433,11 @@ def download(url: str, folder: Path, meta: dict[str, Any]) -> Path:
         raise ValueError("This broadcast has not started yet.")
 
     live_seconds = max(10, int(os.environ.get("CLIPPER_LIVE_SECONDS", "90")))
-    max_vod = max(60, int(os.environ.get("CLIPPER_MAX_VOD_SECONDS", "180")))
     dur = float(meta.get("durationSec") or 0.0)
     req_a = max(0.0, float(meta.get("requestedStartSec") or 0.0))
     req_b = float(meta.get("requestedEndSec") or 0.0)
     is_live = meta.get("liveStatus") == "is_live"
-    needs_vod_slice = (not is_live) and (dur > max_vod or (req_a > 0 and req_b > req_a))
+    needs_vod_slice = not is_live and (req_a > 0 or (req_b > 0 and (not dur or req_b < dur)))
 
     fmt = (
         "bv*[height<=720][vcodec^=avc1]+ba/bv*[height<=720]+ba/b[height<=720]/b"
@@ -461,16 +460,18 @@ def download(url: str, folder: Path, meta: dict[str, Any]) -> Path:
     if is_live:
         args.extend(["--downloader", FFMPEG, "--downloader-args", f"ffmpeg_o:-t {live_seconds}"])
     elif needs_vod_slice:
-        sa = req_a if req_a > 0 else (60.0 if dur > max_vod * 2 else 0.0)
-        if dur > 0:
-            sa = min(sa, max(0.0, dur - min(dur, float(max_vod))))
-        span = float(max_vod) if (req_b <= sa or req_b - sa > max_vod) else (req_b - sa)
-        sb = min(dur, sa + span) if dur > 0 else (sa + span)
-        args.extend(["--download-sections", f"*{int(sa)}-{int(sb)}"])
+        if req_b and req_b <= req_a:
+            raise ValueError("Selected timeframe must end after it starts.")
+        if dur and req_a >= dur:
+            raise ValueError("Selected timeframe lies outside the source duration.")
+        stop = min(req_b, dur) if req_b and dur else (req_b or dur)
+        end_arg = f"{stop:.3f}" if stop else "inf"
+        args.extend(["--download-sections", f"*{req_a:.3f}-{end_arg}"])
         meta["windowSliced"] = True
-        timeout_sec = max(360, int(sb - sa) + 210)
+        meta["sourceOffsetSec"] = req_a
+        timeout_sec = max(600, int(stop - req_a) + 240) if stop else 3600
     else:
-        timeout_sec = 240
+        timeout_sec = max(600, int(dur) + 240)
 
     try:
         raw = command([*args, "--", url], timeout=timeout_sec)
