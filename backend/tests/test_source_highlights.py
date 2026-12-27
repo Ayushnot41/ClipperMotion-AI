@@ -34,3 +34,27 @@ def test_sponsor_read_excluded_but_quiet_spoken_payoff_kept():
     assert picks
     assert all(a >= 70 for _, a, *_ in picks)
     assert any(b >= reaction[-1]["endSec"] for _, _, b, *_ in picks)
+
+
+def test_replay_capture_covers_full_source_or_exact_requested_window(tmp_path, monkeypatch):
+    from backend import media
+
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"download fixture")
+    calls = []
+    def capture(args, timeout):
+        calls.append(args)
+        return str(source).encode()
+
+    monkeypatch.setattr(media, "downloader", lambda: ["yt-dlp"])
+    monkeypatch.setattr(media, "command", capture)
+    url = "https://www.youtube.com/watch?v=dummy"
+    meta = {"durationSec": 7200, "liveStatus": "was_live"}
+    assert media.download(url, tmp_path, meta) == source
+    assert "--download-sections" not in calls[-1]
+
+    meta.update(requestedStartSec=2400, requestedEndSec=3000)
+    assert media.download(url, tmp_path, meta) == source
+    section = calls[-1].index("--download-sections")
+    assert calls[-1][section + 1] == "*2400.000-3000.000"
+    assert meta["sourceOffsetSec"] == 2400
