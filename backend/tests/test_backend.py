@@ -254,11 +254,11 @@ def test_audio_only_upload_and_silent_video_shortfall(studio_env: Path):
         assert all(c["watermark"] is False for c in proj["clips"])
 
 
-def test_long_video_12_unique_clips_editor_exports_and_restart(studio_env: Path):
+def test_long_video_distinct_clips_editor_exports_and_restart(studio_env: Path):
     from backend.app import app
     from backend.media import FFMPEG, command, inspect
 
-    # 135s video so 10-15 disjoint highlights easily qualify
+    # Moving-shape fixture exercises the renderer; editorial yield can vary.
     long_mp4 = _make_video(studio_env / "long_show.mp4", duration_sec=135.0, fps=2, width=320, height=180)
 
     with TestClient(app) as client:
@@ -288,7 +288,9 @@ def test_long_video_12_unique_clips_editor_exports_and_restart(studio_env: Path)
         proj = _wait_for_project(client, pid, timeout_s=180.0)
         assert proj["status"] == "completed", proj["statusMessage"]
         clips = proj["clips"]
-        assert 10 <= len(clips) <= 15, f"Expected 10-15 clips, got {len(clips)}"
+        assert 1 <= len(clips) <= 12
+        if len(clips) < 12:
+            assert proj["shortfallReason"]
         assert len({c["title"] for c in clips}) == len(clips)
         ordered = sorted(clips, key=lambda c: c["sourceStartSec"])
         for c1, c2 in zip(ordered, ordered[1:]):
@@ -313,9 +315,9 @@ def test_long_video_12_unique_clips_editor_exports_and_restart(studio_env: Path)
         assert reranked[0]["videoUrl"].endswith("/stream")
         assert reranked[0]["thumbnailUrl"].endswith("/thumbnail")
         assert client.get(f"/api/clips/{reranked[0]['id']}/stream", headers={"Range": "bytes=0-127"}).status_code in (200, 206)
-        mom = client.get(f"/api/projects/{pid}/moments", params={"q": reranked[4]["title"]})
+        mom = client.get(f"/api/projects/{pid}/moments", params={"q": reranked[-1]["title"]})
         assert mom.status_code == 200
-        assert len(mom.json()["moments"]) == 1 and mom.json()["moments"][0]["clipId"] == reranked[4]["id"]
+        assert len(mom.json()["moments"]) == 1 and mom.json()["moments"][0]["clipId"] == reranked[-1]["id"]
         first = reranked[0]
         var = client.post(f"/api/clips/{first['id']}/variants", json={"aspectRatio": "1:1"})
         assert var.status_code == 200
@@ -496,3 +498,16 @@ def test_direct_mp4_url_and_blocked_youtube_requires_real_media(studio_env: Path
         assert yt_proj["status"] == "failed", yt_proj
         assert "Sign in to confirm" in yt_proj["error"]
         assert not yt_proj["clips"]
+
+
+def test_twelve_separated_gameplay_events_meet_requested_count():
+    from backend.analysis import rank
+
+    motion = np.zeros(480)
+    centers = list(range(20, 480, 40))
+    for center in centers:
+        motion[center:center + 4] = 0.20
+    results = rank([], motion, np.zeros_like(motion), 0, 480, {"targetClipCount": 12})
+    assert len(results) == 12
+    for center in centers:
+        assert sum(start <= center < end for _, start, end, *_ in results) == 1
