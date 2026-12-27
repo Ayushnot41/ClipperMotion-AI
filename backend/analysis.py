@@ -1,6 +1,7 @@
 """Speech transcription, signal measurement, highlight ranking & moment search."""
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 import math
 import os
 import re
@@ -219,7 +220,10 @@ def rank(
     activity = (0.52 * m_norm + 0.48 * e_norm) if has_audio_signal else m_norm
 
     marker_times = [float(mk["timestampSec"]) for mk in (markers or []) if start <= float(mk.get("timestampSec", -1)) <= end]
+    words = sorted(words, key=lambda word: float(word['startSec']))
+    word_starts = [float(word['startSec']) for word in words]
     groups = sentences(words)
+    group_starts = [float(group[0]['startSec']) for group in groups]
     windows: list[tuple[float, float]] = []
 
     # 1. Creator markers become priority candidate anchors
@@ -232,7 +236,8 @@ def rank(
     # 2. Sentence-boundary speech windows
     for i, group in enumerate(groups):
         a, b = float(group[0]["startSec"]), float(group[-1]["endSec"])
-        for subsequent in groups[i + 1 :]:
+        for group_index in range(i + 1, len(groups)):
+            subsequent = groups[group_index]
             following = float(subsequent[-1]["endSec"])
             if (
                 b - a >= target * 0.67
@@ -249,7 +254,8 @@ def rank(
         b = min(end, a + target)
         if b - a < min(1.5, span):
             continue
-        if not any(float(g[0]["startSec"]) < b and float(g[-1]["endSec"]) > a for g in groups):
+        previous_group = bisect_left(group_starts, b) - 1
+        if previous_group < 0 or float(groups[previous_group][-1]["endSec"]) <= a:
             windows.append((a, b))
 
     w_cfg = weights or {}
@@ -273,7 +279,9 @@ def rank(
             continue
         if b <= a or (b - a < min(1.5, span)):
             continue
-        spoken = [w for w in words if float(w["startSec"]) >= a - 0.05 and float(w["endSec"]) <= b + 0.05]
+        first_word = bisect_left(word_starts, a - 0.05)
+        last_word = bisect_right(word_starts, b + 0.05)
+        spoken = [w for w in words[first_word:last_word] if float(w["endSec"]) <= b + 0.05]
         vocab = set(re.findall(r"\w+", " ".join(w["text"] for w in spoken).lower()))
         i0 = max(0, min(len(activity) - 1, int(a - start)))
         i1 = max(i0 + 1, min(len(activity), math.ceil(b - start)))
